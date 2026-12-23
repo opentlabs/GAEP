@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "LeaseStatus": {
+      "description": "Execution lease lifecycle states.",
+      "enum": [
+        "pending",
+        "claimed",
+        "executed",
+        "failed",
+        "uncertain"
+      ],
+      "title": "LeaseStatus",
+      "type": "string"
+    },
+    "Retryability": {
+      "description": "Whether a failed or interrupted execution can be retried.",
+      "enum": [
+        "safe_to_retry",
+        "cannot_retry",
+        "unknown"
+      ],
+      "title": "Retryability",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Lease claimed by a worker before executing through a protected proxy.",
+  "properties": {
+    "approved_statement_bundle_hash": {
+      "title": "Approved Statement Bundle Hash",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "credential_profile_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Credential Profile Id"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At"
+    },
+    "final_result": {
+      "additionalProperties": true,
+      "title": "Final Result",
+      "type": "object"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "lease_id": {
+      "title": "Lease Id",
+      "type": "string"
+    },
+    "lease_status": {
+      "$ref": "#/$defs/LeaseStatus",
+      "default": "pending"
+    },
+    "preflight_result": {
+      "additionalProperties": true,
+      "title": "Preflight Result",
+      "type": "object"
+    },
+    "proxy_session_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proxy Session Id"
+    },
+    "retryability": {
+      "$ref": "#/$defs/Retryability",
+      "default": "unknown"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    },
+    "worker_id": {
+      "title": "Worker Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "worker_id",
+    "approved_statement_bundle_hash"
+  ],
+  "title": "ExecutionLease",
+  "type": "object"
+}

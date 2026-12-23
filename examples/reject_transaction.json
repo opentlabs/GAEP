@@ -1,0 +1,22 @@
+{
+  "adapter_type": "git",
+  "submitted_by": "cli-user",
+  "actions": [
+    {
+      "action_type": "apply_unified_diff",
+      "action_schema_version": "v1",
+      "target": {
+        "repo_path": "__REPO_PATH__",
+        "branch": "gaep-demo"
+      },
+      "payload": {
+        "diff": "--- /dev/null\n+++ b/rejected.txt\n@@ -0,0 +1 @@\n+rejected\n"
+      },
+      "idempotency_key": "example-reject-transaction",
+      "meta": {
+        "confidence_score": 0.2,
+        "proposed_by": "cli-example"
+      }
+    }
+  ]
+}

@@ -1,0 +1,304 @@
+{
+  "$defs": {
+    "ActionMeta": {
+      "additionalProperties": true,
+      "description": "Optional metadata attached to an action request.",
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "confidence_score": {
+          "default": 1.0,
+          "title": "Confidence Score",
+          "type": "number"
+        },
+        "proposed_by": {
+          "default": "unknown",
+          "title": "Proposed By",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "title": "ActionMeta",
+      "type": "object"
+    },
+    "ActionRequest": {
+      "additionalProperties": false,
+      "description": "Represents one requested operation against a target system.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "action_schema_version": {
+          "default": "v1",
+          "title": "Action Schema Version",
+          "type": "string"
+        },
+        "action_type": {
+          "title": "Action Type",
+          "type": "string"
+        },
+        "can_compensate": {
+          "default": true,
+          "title": "Can Compensate",
+          "type": "boolean"
+        },
+        "can_simulate": {
+          "default": true,
+          "title": "Can Simulate",
+          "type": "boolean"
+        },
+        "conflict_scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conflict Scope"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "meta": {
+          "$ref": "#/$defs/ActionMeta"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "preconditions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Preconditions",
+          "type": "array"
+        },
+        "target": {
+          "additionalProperties": true,
+          "title": "Target",
+          "type": "object"
+        }
+      },
+      "required": [
+        "action_type",
+        "target",
+        "payload",
+        "idempotency_key"
+      ],
+      "title": "ActionRequest",
+      "type": "object"
+    },
+    "TransactionStatus": {
+      "description": "Deterministic transaction lifecycle states.",
+      "enum": [
+        "pending",
+        "simulated",
+        "awaiting_approval",
+        "approved",
+        "rejected",
+        "executing",
+        "executed",
+        "execution_failed",
+        "execution_uncertain",
+        "compensating",
+        "compensated",
+        "compensation_failed"
+      ],
+      "title": "TransactionStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Represents a transaction containing one or more actions.",
+  "properties": {
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/ActionRequest"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "adapter_type": {
+      "title": "Adapter Type",
+      "type": "string"
+    },
+    "approval_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approval Reason"
+    },
+    "approval_required": {
+      "default": false,
+      "title": "Approval Required",
+      "type": "boolean"
+    },
+    "approved_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approved At"
+    },
+    "approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approved By"
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Correlation Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "protocol_version": {
+      "default": "gaep/v0.1",
+      "title": "Protocol Version",
+      "type": "string"
+    },
+    "rejected_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rejected At"
+    },
+    "rejected_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rejected By"
+    },
+    "rejection_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rejection Reason"
+    },
+    "status": {
+      "$ref": "#/$defs/TransactionStatus",
+      "default": "pending"
+    },
+    "submitted_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submitted By"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "actions",
+    "adapter_type"
+  ],
+  "title": "TransactionEnvelope",
+  "type": "object"
+}

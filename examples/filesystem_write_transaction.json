@@ -1,0 +1,22 @@
+{
+  "adapter_type": "filesystem",
+  "submitted_by": "cli-user",
+  "actions": [
+    {
+      "action_type": "write_file",
+      "action_schema_version": "v1",
+      "target": {
+        "root_path": "__ROOT_PATH__"
+      },
+      "payload": {
+        "path": "notes/today.txt",
+        "content": "hello from gaep\n"
+      },
+      "idempotency_key": "example-filesystem-transaction",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "cli-example"
+      }
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "PolicyDecisionType": {
+      "description": "Policy decision outcomes.",
+      "enum": [
+        "AUTO_EXECUTE",
+        "REQUIRE_APPROVAL",
+        "REJECT"
+      ],
+      "title": "PolicyDecisionType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Policy output for a transaction.",
+  "properties": {
+    "decided_at": {
+      "format": "date-time",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/PolicyDecisionType"
+    },
+    "policy_bundle_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Bundle Hash"
+    },
+    "policy_version": {
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "reason",
+    "policy_version"
+  ],
+  "title": "PolicyDecision",
+  "type": "object"
+}

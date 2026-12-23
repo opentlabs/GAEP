@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "LockdownFinding": {
+      "additionalProperties": false,
+      "description": "One drift or risk observation from the postgres lockdown verifier.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "schema_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schema Name"
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "string"
+        },
+        "table_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Name"
+        }
+      },
+      "required": [
+        "severity",
+        "kind",
+        "detail"
+      ],
+      "title": "LockdownFinding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Proof-of-exclusivity verification result for protected postgres resources.",
+  "properties": {
+    "allowed_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Roles",
+      "type": "array"
+    },
+    "database": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Database"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/LockdownFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "fingerprint": {
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "protected_table_count": {
+      "default": 0,
+      "title": "Protected Table Count",
+      "type": "integer"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "verified_at": {
+      "format": "date-time",
+      "title": "Verified At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "fingerprint"
+  ],
+  "title": "LockdownReport",
+  "type": "object"
+}

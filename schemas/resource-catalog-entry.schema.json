@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "CatalogStatus": {
+      "description": "Reconciliation state for a protected resource catalog entry.",
+      "enum": [
+        "known",
+        "unknown",
+        "stale",
+        "drifted"
+      ],
+      "title": "CatalogStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Security-critical catalog metadata for a protected resource.",
+  "properties": {
+    "allowed_operations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Operations",
+      "type": "array"
+    },
+    "backup_resource_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Backup Resource Id"
+    },
+    "catalog_status": {
+      "$ref": "#/$defs/CatalogStatus",
+      "default": "known"
+    },
+    "credential_profile_id": {
+      "title": "Credential Profile Id",
+      "type": "string"
+    },
+    "criticality": {
+      "title": "Criticality",
+      "type": "string"
+    },
+    "database": {
+      "title": "Database",
+      "type": "string"
+    },
+    "environment": {
+      "title": "Environment",
+      "type": "string"
+    },
+    "freshness_timestamp": {
+      "format": "date-time",
+      "title": "Freshness Timestamp",
+      "type": "string"
+    },
+    "owner": {
+      "title": "Owner",
+      "type": "string"
+    },
+    "provenance": {
+      "default": "configured",
+      "title": "Provenance",
+      "type": "string"
+    },
+    "provider": {
+      "default": "postgres",
+      "title": "Provider",
+      "type": "string"
+    },
+    "resource_id": {
+      "title": "Resource Id",
+      "type": "string"
+    },
+    "rpo_minutes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rpo Minutes"
+    },
+    "schema_name": {
+      "title": "Schema Name",
+      "type": "string"
+    },
+    "structural_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Structural Fingerprint"
+    },
+    "table_name": {
+      "title": "Table Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "resource_id",
+    "environment",
+    "owner",
+    "criticality",
+    "database",
+    "schema_name",
+    "table_name",
+    "credential_profile_id"
+  ],
+  "title": "ResourceCatalogEntry",
+  "type": "object"
+}

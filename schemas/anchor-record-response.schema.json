@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "description": "Latest external anchor record.",
+  "properties": {
+    "anchor_id": {
+      "title": "Anchor Id",
+      "type": "string"
+    },
+    "anchored_at": {
+      "title": "Anchored At",
+      "type": "string"
+    },
+    "ledger_entry_id": {
+      "title": "Ledger Entry Id",
+      "type": "string"
+    },
+    "ledger_hash": {
+      "title": "Ledger Hash",
+      "type": "string"
+    },
+    "ledger_prev_hash": {
+      "title": "Ledger Prev Hash",
+      "type": "string"
+    },
+    "ledger_signature": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ledger Signature"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "anchor_id",
+    "ledger_entry_id",
+    "transaction_id",
+    "ledger_hash",
+    "ledger_prev_hash",
+    "anchored_at"
+  ],
+  "title": "AnchorRecordResponse",
+  "type": "object"
+}

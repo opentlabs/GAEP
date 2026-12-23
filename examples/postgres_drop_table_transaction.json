@@ -1,0 +1,46 @@
+{
+  "adapter_type": "postgres",
+  "submitted_by": "agent-bot",
+  "actions": [
+    {
+      "action_type": "postgres.sql",
+      "action_schema_version": "v1",
+      "target": {
+        "resource_id": "prod-postgres-public-customers",
+        "environment": "production"
+      },
+      "payload": {
+        "sql": "DROP TABLE public.customers;",
+        "resource_structure": {
+          "table_oid": "16420",
+          "schema_name": "public",
+          "table_name": "customers",
+          "columns": [
+            {"name": "id", "type": "uuid", "nullable": false},
+            {"name": "email", "type": "text", "nullable": false}
+          ],
+          "constraints": ["customers_pkey"],
+          "indexes": ["customers_pkey"],
+          "owner": "data-platform",
+          "partition_children": [],
+          "privileges": ["gaep_proxy:owner"]
+        },
+        "backup_evidence": {
+          "backup_resource_id": "prod-postgres-public-customers-backups",
+          "maps_to_resource_id": "prod-postgres-public-customers",
+          "latest_restorable_at": "2026-05-06T00:00:00Z",
+          "last_restore_tested_at": "2026-05-05T00:00:00Z",
+          "independently_retained": true,
+          "retention_days": 30,
+          "rpo_minutes": 60,
+          "evidence_fresh": true
+        }
+      },
+      "idempotency_key": "postgres-drop-customers-example",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "agent-bot"
+      }
+    }
+  ]
+}

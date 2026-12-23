@@ -1,0 +1,22 @@
+{
+  "resources": [
+    {
+      "resource_id": "prod-postgres-public-customers",
+      "provider": "postgres",
+      "environment": "production",
+      "owner": "data-platform",
+      "criticality": "critical",
+      "database": "app",
+      "schema_name": "public",
+      "table_name": "customers",
+      "credential_profile_id": "gaep-postgres-prod-customers",
+      "backup_resource_id": "prod-postgres-public-customers-backups",
+      "rpo_minutes": 60,
+      "allowed_operations": ["SELECT", "DELETE", "UPDATE", "ALTER", "TRUNCATE", "DROP"],
+      "catalog_status": "known",
+      "provenance": "configured-example",
+      "freshness_timestamp": "2026-05-06T00:00:00Z",
+      "structural_fingerprint": "172a6d65f9b9baaf5cea131db25b2760e6df94c29a28afd4f0974832d9640fe6"
+    }
+  ]
+}

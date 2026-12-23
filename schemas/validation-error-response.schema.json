@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "Structured request validation error response.",
+  "properties": {
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "details": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Details",
+      "type": "array"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "details"
+  ],
+  "title": "ValidationErrorResponse",
+  "type": "object"
+}

@@ -1,0 +1,47 @@
+{
+  "description": "Emergency approval payload.",
+  "properties": {
+    "approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human identity approving the break-glass action",
+      "title": "Approved By"
+    },
+    "auth_strength": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Step-up identity strength when auth is disabled or externally asserted",
+      "title": "Auth Strength"
+    },
+    "incident_reference": {
+      "description": "Incident, change, or ticket reference authorizing break-glass",
+      "title": "Incident Reference",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why normal safeguards are being overridden",
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "incident_reference",
+    "reason"
+  ],
+  "title": "BreakGlassApprovalRequest",
+  "type": "object"
+}

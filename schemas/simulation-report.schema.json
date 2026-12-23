@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "ActionSimulationResult": {
+      "additionalProperties": false,
+      "description": "Per-action simulation data.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "status": {
+          "$ref": "#/$defs/SimulationStatus"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "status",
+        "summary"
+      ],
+      "title": "ActionSimulationResult",
+      "type": "object"
+    },
+    "SimulationStatus": {
+      "description": "Simulation result status.",
+      "enum": [
+        "success",
+        "failed"
+      ],
+      "title": "SimulationStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Transaction-level simulation output.",
+  "properties": {
+    "action_results": {
+      "items": {
+        "$ref": "#/$defs/ActionSimulationResult"
+      },
+      "title": "Action Results",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "impact_metrics": {
+      "additionalProperties": true,
+      "title": "Impact Metrics",
+      "type": "object"
+    },
+    "simulation_status": {
+      "$ref": "#/$defs/SimulationStatus"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "simulation_status",
+    "summary",
+    "impact_metrics",
+    "action_results"
+  ],
+  "title": "SimulationReport",
+  "type": "object"
+}

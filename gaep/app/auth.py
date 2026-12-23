@@ -1,0 +1,94 @@
+"""Authentication and authorization helpers."""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import Callable
+from typing import Annotated, Optional
+
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from gaep.app.config import Settings
+from gaep.app.errors import AuthenticationError, AuthorizationError, ValidationError
+from gaep.app.models.auth import AuthenticatedActor
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def _settings_from_request(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def authenticate_token(settings: Settings, token: str) -> AuthenticatedActor | None:
+    """Return the actor associated with a configured API token."""
+
+    for principal in settings.api_tokens:
+        if secrets.compare_digest(principal.token, token):
+            return AuthenticatedActor(
+                actor_id=principal.actor_id,
+                roles=principal.roles,
+                auth_strength=principal.auth_strength,
+            )
+    return None
+
+
+def get_authenticated_actor(
+    request: Request,
+    credentials: Annotated[
+        Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)
+    ] = None,
+) -> AuthenticatedActor | None:
+    """Authenticate the request if token auth is enabled."""
+
+    settings = _settings_from_request(request)
+    if not settings.auth_enabled:
+        return None
+    if credentials is None:
+        raise AuthenticationError("missing bearer token")
+    actor = authenticate_token(settings, credentials.credentials)
+    if actor is None:
+        raise AuthenticationError("invalid bearer token")
+    return actor
+
+
+def require_roles(*roles: str) -> Callable[[AuthenticatedActor | None], AuthenticatedActor | None]:
+    """Build a dependency enforcing one of the supplied roles when auth is enabled."""
+
+    def dependency(
+        actor: Annotated[Optional[AuthenticatedActor], Depends(get_authenticated_actor)],
+    ) -> AuthenticatedActor | None:
+        if actor is None:
+            return None
+        if not actor.has_any_role(*roles):
+            raise AuthorizationError(
+                "actor is not authorized for this operation",
+                details={"required_roles": list(roles), "actor_roles": list(actor.roles)},
+            )
+        return actor
+
+    return dependency
+
+
+def resolve_actor_id(
+    actor: AuthenticatedActor | None,
+    provided_actor_id: str | None,
+    *,
+    field_name: str,
+    required_when_unauthenticated: bool,
+) -> str | None:
+    """Resolve the effective actor id for the request."""
+
+    normalized_actor_id = provided_actor_id.strip() if provided_actor_id else None
+    if actor is not None:
+        if normalized_actor_id and normalized_actor_id != actor.actor_id:
+            raise AuthorizationError(
+                f"{field_name} must match the authenticated actor",
+                details={"field_name": field_name, "authenticated_actor": actor.actor_id},
+            )
+        return actor.actor_id
+    if normalized_actor_id:
+        return normalized_actor_id
+    if required_when_unauthenticated:
+        raise ValidationError(f"{field_name} is required when authentication is disabled")
+    return None

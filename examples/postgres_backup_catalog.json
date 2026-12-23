@@ -1,0 +1,16 @@
+{
+  "backups": [
+    {
+      "backup_resource_id": "prod-postgres-public-customers-backups",
+      "maps_to_resource_id": "prod-postgres-public-customers",
+      "latest_restorable_at": "2026-05-01T00:00:00Z",
+      "last_restore_tested_at": "2026-05-01T00:00:00Z",
+      "independently_retained": true,
+      "retention_days": 30,
+      "rpo_minutes": 60,
+      "evidence_fresh": true,
+      "provenance": "example",
+      "freshness_timestamp": "2026-05-01T00:00:00Z"
+    }
+  ]
+}

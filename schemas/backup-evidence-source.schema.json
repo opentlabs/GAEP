@@ -1,0 +1,102 @@
+{
+  "additionalProperties": false,
+  "description": "Source-backed backup evidence discovered outside the agent proposal.",
+  "properties": {
+    "backup_resource_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Backup Resource Id"
+    },
+    "evidence_fresh": {
+      "default": false,
+      "title": "Evidence Fresh",
+      "type": "boolean"
+    },
+    "freshness_timestamp": {
+      "format": "date-time",
+      "title": "Freshness Timestamp",
+      "type": "string"
+    },
+    "independently_retained": {
+      "default": false,
+      "title": "Independently Retained",
+      "type": "boolean"
+    },
+    "last_restore_tested_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Restore Tested At"
+    },
+    "latest_restorable_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Latest Restorable At"
+    },
+    "maps_to_resource_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maps To Resource Id"
+    },
+    "provenance": {
+      "default": "configured",
+      "title": "Provenance",
+      "type": "string"
+    },
+    "retention_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retention Days"
+    },
+    "rpo_minutes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rpo Minutes"
+    }
+  },
+  "title": "BackupEvidenceSource",
+  "type": "object"
+}

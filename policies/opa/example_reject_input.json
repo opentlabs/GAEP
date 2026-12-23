@@ -1,0 +1,74 @@
+{
+  "transaction": {
+    "transaction_id": "33333333-3333-3333-3333-333333333333",
+    "protocol_version": "gaep/v0.1",
+    "actions": [
+      {
+        "action_id": "ccccccc3-3333-3333-3333-333333333333",
+        "action_type": "apply_unified_diff",
+        "action_schema_version": "v1",
+        "target": {
+          "repo_path": "/tmp/gaep-demo-repo",
+          "branch": "gaep-demo"
+        },
+        "payload": {
+          "diff": "--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1,2 @@\n hello\n+risky\n"
+        },
+        "idempotency_key": "opa-reject",
+        "preconditions": [],
+        "can_simulate": true,
+        "can_compensate": true,
+        "conflict_scope": "repo:/tmp/gaep-demo-repo:branch:gaep-demo",
+        "meta": {
+          "confidence_score": 0.20,
+          "proposed_by": "opa-example",
+          "agent_id": "agent-reject",
+          "session_id": "session-reject",
+          "timestamp": "2026-03-25T20:10:00Z",
+          "reason": "Unsafe low-confidence change"
+        }
+      }
+    ],
+    "status": "pending",
+    "created_at": "2026-03-25T20:10:00Z",
+    "submitted_by": "cli-user",
+    "adapter_type": "git",
+    "approval_required": false,
+    "approval_reason": null,
+    "approved_by": null,
+    "approved_at": null,
+    "rejected_by": null,
+    "rejected_at": null,
+    "rejection_reason": null,
+    "correlation_id": "opa-reject"
+  },
+  "simulation": {
+    "transaction_id": "33333333-3333-3333-3333-333333333333",
+    "simulation_status": "success",
+    "summary": "transaction applies cleanly in sandbox",
+    "impact_metrics": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0,
+      "paths_touched": [
+        "hello.txt"
+      ],
+      "risk_score": 0.20
+    },
+    "action_results": [
+      {
+        "action_id": "ccccccc3-3333-3333-3333-333333333333",
+        "status": "success",
+        "summary": "diff applies cleanly in sandbox",
+        "details": {}
+      }
+    ],
+    "generated_at": "2026-03-25T20:10:01Z"
+  },
+  "context": {
+    "app_name": "GAEP",
+    "protocol_version": "gaep/v0.1",
+    "policy_version": "opa/gaep/example-v1",
+    "policy_provider": "opa"
+  }
+}

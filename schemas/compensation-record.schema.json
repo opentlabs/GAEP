@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "CompensationStatus": {
+      "description": "Compensation result states.",
+      "enum": [
+        "success",
+        "failed",
+        "already_compensated"
+      ],
+      "title": "CompensationStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Compensation output for a transaction.",
+  "properties": {
+    "attempted_at": {
+      "format": "date-time",
+      "title": "Attempted At",
+      "type": "string"
+    },
+    "compensation_status": {
+      "$ref": "#/$defs/CompensationStatus"
+    },
+    "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "compensation_status",
+    "details"
+  ],
+  "title": "CompensationRecord",
+  "type": "object"
+}

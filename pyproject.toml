@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gaep"
+version = "0.1.0"
+description = "Governed Action Execution Protocol: simulation-first, policy-gated execution of agent-proposed actions"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Open T Labs LLC", email = "hello@opentlabs.com" }]
+keywords = ["ai-agents", "agent-safety", "governance", "policy-as-code", "postgresql", "audit-log"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.30,<1.0",
+    "pydantic>=2.8,<3.0",
+    "httpx>=0.27,<1.0",
+    # The parser decides which SQL is destructive, so its version is exact.
+    "postgast==0.5.0",
+    "psycopg[binary]>=3.2,<4.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3,<9.0"]
+# gaep.mcp_server raises a clear error if this extra is missing.
+mcp = ["mcp>=2.0,<3"]
+
+[project.urls]
+Homepage = "https://github.com/opentlabs/GAEP"
+Repository = "https://github.com/opentlabs/GAEP"
+Documentation = "https://github.com/opentlabs/GAEP#readme"
+Issues = "https://github.com/opentlabs/GAEP/issues"
+Changelog = "https://github.com/opentlabs/GAEP/blob/main/CHANGELOG.md"
+
+[project.scripts]
+gaep = "gaep_cli:main"
+gaep-install-lockdown = "gaep.tools.install_lockdown:main"
+gaep-mcp = "gaep.mcp_server.main:run"
+
+[tool.setuptools]
+py-modules = ["gaep_cli"]
+
+[tool.setuptools.packages.find]
+include = ["gaep*"]
+exclude = ["tests*", "scripts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,26 @@
+{
+  "adapter_type": "safety_gateway",
+  "submitted_by": "agent-bot",
+  "actions": [
+    {
+      "action_type": "database.delete",
+      "action_schema_version": "v1",
+      "target": {
+        "environment": "production",
+        "resource_type": "database",
+        "resource_id": "customer-primary",
+        "provider": "railway"
+      },
+      "payload": {
+        "operation": "delete",
+        "irreversible": true,
+        "reason": "agent proposed destructive cleanup"
+      },
+      "idempotency_key": "example-production-database-delete",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "agent-bot"
+      }
+    }
+  ]
+}

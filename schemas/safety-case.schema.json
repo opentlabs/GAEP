@@ -1,0 +1,268 @@
+{
+  "$defs": {
+    "BackupEvidence": {
+      "additionalProperties": false,
+      "description": "Evidence that a protected resource has a usable backup.",
+      "properties": {
+        "backup_resource_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backup Resource Id"
+        },
+        "evidence_fresh": {
+          "default": false,
+          "title": "Evidence Fresh",
+          "type": "boolean"
+        },
+        "independently_retained": {
+          "default": false,
+          "title": "Independently Retained",
+          "type": "boolean"
+        },
+        "last_restore_tested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Restore Tested At"
+        },
+        "latest_restorable_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latest Restorable At"
+        },
+        "maps_to_resource_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maps To Resource Id"
+        },
+        "retention_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retention Days"
+        },
+        "rpo_minutes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rpo Minutes"
+        }
+      },
+      "title": "BackupEvidence",
+      "type": "object"
+    },
+    "CatalogStatus": {
+      "description": "Reconciliation state for a protected resource catalog entry.",
+      "enum": [
+        "known",
+        "unknown",
+        "stale",
+        "drifted"
+      ],
+      "title": "CatalogStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Reviewable safety case produced before protected execution.",
+  "properties": {
+    "action_taxonomy": {
+      "additionalProperties": true,
+      "title": "Action Taxonomy",
+      "type": "object"
+    },
+    "approved_sql_statements": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Approved Sql Statements",
+      "type": "array"
+    },
+    "approved_statement_hashes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Approved Statement Hashes",
+      "type": "array"
+    },
+    "availability_risk": {
+      "additionalProperties": true,
+      "title": "Availability Risk",
+      "type": "object"
+    },
+    "backup_evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BackupEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "blast_radius": {
+      "additionalProperties": true,
+      "title": "Blast Radius",
+      "type": "object"
+    },
+    "blocking_evidence_gaps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blocking Evidence Gaps",
+      "type": "array"
+    },
+    "catalog_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Catalog Hash"
+    },
+    "catalog_status": {
+      "$ref": "#/$defs/CatalogStatus",
+      "default": "unknown"
+    },
+    "criticality": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Criticality"
+    },
+    "environment": {
+      "title": "Environment",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "owner": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Owner"
+    },
+    "policy_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Hash"
+    },
+    "resource_id": {
+      "title": "Resource Id",
+      "type": "string"
+    },
+    "rpo_status": {
+      "default": "unknown",
+      "title": "Rpo Status",
+      "type": "string"
+    },
+    "safety_case_id": {
+      "title": "Safety Case Id",
+      "type": "string"
+    },
+    "simulation_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Simulation Hash"
+    },
+    "structural_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Structural Fingerprint"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "resource_id",
+    "environment",
+    "action_taxonomy"
+  ],
+  "title": "SafetyCase",
+  "type": "object"
+}

@@ -1,0 +1,82 @@
+{
+  "$defs": {
+    "ApprovalDecision": {
+      "description": "Reviewer decision recorded for a transaction.",
+      "enum": [
+        "approve",
+        "reject"
+      ],
+      "title": "ApprovalDecision",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "First-class approval bound to a specific safety case and policy.",
+  "properties": {
+    "approval_id": {
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "approved_policy_hash": {
+      "title": "Approved Policy Hash",
+      "type": "string"
+    },
+    "approved_safety_case_hash": {
+      "title": "Approved Safety Case Hash",
+      "type": "string"
+    },
+    "approver_id": {
+      "title": "Approver Id",
+      "type": "string"
+    },
+    "auth_strength": {
+      "default": "api_token",
+      "title": "Auth Strength",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/ApprovalDecision",
+      "default": "approve"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "role": {
+      "default": "reviewer",
+      "title": "Role",
+      "type": "string"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "approver_id",
+    "approved_safety_case_hash",
+    "approved_policy_hash",
+    "expires_at"
+  ],
+  "title": "ApprovalRecord",
+  "type": "object"
+}

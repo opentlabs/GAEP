@@ -1,0 +1,33 @@
+{
+  "description": "Approval payload.",
+  "properties": {
+    "approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human or system identity approving the transaction",
+      "title": "Approved By"
+    },
+    "auth_strength": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Step-up identity strength when auth is disabled or externally asserted",
+      "title": "Auth Strength"
+    }
+  },
+  "title": "ApprovalRequest",
+  "type": "object"
+}

@@ -1,0 +1,86 @@
+services:
+  gaep:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["uvicorn", "gaep.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      GAEP_DB_PATH: /workspace/tmp/gaep.db
+      GAEP_REPO_ALLOWLIST: /workspace/tmp
+      GAEP_FILESYSTEM_ALLOWLIST: /workspace/tmp
+      GAEP_LEDGER_ANCHOR_URL: http://anchor:8182/anchor
+      GAEP_LEDGER_ANCHOR_TIMEOUT_SECONDS: "5.0"
+      GAEP_FAIL_ON_LEDGER_ERROR: "1"
+      GAEP_POSTGRES_CATALOG_PATH: /workspace/tmp/postgres_catalog.live.json
+      GAEP_POSTGRES_PROXY_URL: http://postgres-proxy:8183
+      # Local demo token; override via GAEP_POSTGRES_PROXY_TOKEN outside local demos.
+      GAEP_POSTGRES_PROXY_TOKEN: ${GAEP_POSTGRES_PROXY_TOKEN:-compose-proxy-token}
+      GAEP_POSTGRES_DISCOVERY_DSN: postgresql://gaep_discovery:gaep_discovery_password@postgres:5432/app
+      GAEP_POSTGRES_BYPASS_DETECTION_DSN: postgresql://gaep_discovery:gaep_discovery_password@postgres:5432/app
+      GAEP_POSTGRES_ALLOWED_EXECUTION_ROLES: gaep_proxy
+      GAEP_POSTGRES_WRITER_ROLES: gaep_writer
+    # Run as the host user so the ./tmp bind mount is writable on Linux.
+    # Set GAEP_UID and GAEP_GID to `id -u` and `id -g`; make postgres-smoke
+    # does this for you.
+    user: "${GAEP_UID:-1000}:${GAEP_GID:-1000}"
+    volumes:
+      - ./tmp:/workspace/tmp
+    depends_on:
+      anchor:
+        condition: service_started
+      postgres-proxy:
+        condition: service_started
+
+  anchor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["uvicorn", "gaep.anchor_service.main:app", "--host", "0.0.0.0", "--port", "8182"]
+    environment:
+      GAEP_ANCHOR_LOG_PATH: /workspace/tmp/gaep-anchor.jsonl
+    user: "${GAEP_UID:-1000}:${GAEP_GID:-1000}"
+    volumes:
+      - ./tmp:/workspace/tmp
+
+  postgres-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["uvicorn", "gaep.postgres_proxy_service.main:app", "--host", "0.0.0.0", "--port", "8183"]
+    ports:
+      - "127.0.0.1:8183:8183"
+    environment:
+      # Approved destructive statements run as gaep_proxy, the role the
+      # lockdown guards allowlist; every other statement runs as gaep_writer.
+      GAEP_POSTGRES_PROXY_DSN: postgresql://gaep_proxy:gaep_proxy_password@postgres:5432/app
+      GAEP_POSTGRES_PROXY_WRITER_DSN: postgresql://gaep_writer:gaep_writer_password@postgres:5432/app
+      GAEP_POSTGRES_ALLOWED_EXECUTION_ROLES: gaep_proxy
+      # Local demo token; override via GAEP_POSTGRES_PROXY_TOKEN outside local demos.
+      GAEP_POSTGRES_PROXY_TOKEN: ${GAEP_POSTGRES_PROXY_TOKEN:-compose-proxy-token}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: app
+      # The bootstrap superuser stays separate from GAEP's execution roles,
+      # which scripts/compose/postgres-init.sql creates as ordinary roles.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/compose/postgres-init.sql:/docker-entrypoint-initdb.d/10-gaep-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres_data:

@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "ActionMeta": {
+      "additionalProperties": true,
+      "description": "Optional metadata attached to an action request.",
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "confidence_score": {
+          "default": 1.0,
+          "title": "Confidence Score",
+          "type": "number"
+        },
+        "proposed_by": {
+          "default": "unknown",
+          "title": "Proposed By",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "title": "ActionMeta",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Represents one requested operation against a target system.",
+  "properties": {
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "action_schema_version": {
+      "default": "v1",
+      "title": "Action Schema Version",
+      "type": "string"
+    },
+    "action_type": {
+      "title": "Action Type",
+      "type": "string"
+    },
+    "can_compensate": {
+      "default": true,
+      "title": "Can Compensate",
+      "type": "boolean"
+    },
+    "can_simulate": {
+      "default": true,
+      "title": "Can Simulate",
+      "type": "boolean"
+    },
+    "conflict_scope": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conflict Scope"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "meta": {
+      "$ref": "#/$defs/ActionMeta"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "preconditions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Preconditions",
+      "type": "array"
+    },
+    "target": {
+      "additionalProperties": true,
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "required": [
+    "action_type",
+    "target",
+    "payload",
+    "idempotency_key"
+  ],
+  "title": "ActionRequest",
+  "type": "object"
+}

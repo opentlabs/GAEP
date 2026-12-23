@@ -1,0 +1,7 @@
+# Runtime and test dependencies are declared once, in pyproject.toml.
+# This file stays so `pip install -r requirements.txt` keeps working for the
+# Makefile and CI; it installs GAEP itself in editable mode with the dev extra.
+# Editable installs need pip 21.3 or newer. Run `pip install --upgrade pip`
+# first if your virtualenv ships an older one.
+# Add new dependencies to pyproject.toml, not here.
+-e .[dev]

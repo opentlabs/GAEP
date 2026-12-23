@@ -1,0 +1,1 @@
+"""Reference HTTP anchor service."""

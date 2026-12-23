@@ -1,0 +1,144 @@
+"""The SQL that is classified, approved, hashed and executed must be the same."""
+
+from __future__ import annotations
+
+import pytest
+
+from gaep.app.errors import ValidationError
+from gaep.app.services import postgres_sql
+from gaep.app.services.postgres_sql import (
+    PostgresStatementClassifier,
+    parse_postgres_statements,
+    referenced_relation_refs,
+    statement_hash,
+    statement_verbs,
+)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE public.customers SET note = 'line one\nline two' WHERE id = 1",
+        "UPDATE public.customers SET note = 'two  spaces\tand a tab' WHERE id = 1",
+        "UPDATE public.customers SET note = ' ends with a semicolon; ' WHERE id = 1",
+        'DELETE FROM public."customer  archive" WHERE id = 1',
+    ],
+)
+def test_whitespace_inside_literals_and_identifiers_is_executed_unchanged(sql) -> None:
+    assert PostgresStatementClassifier().classify_script(sql)[0].statement == sql
+
+
+def test_statements_that_differ_only_inside_quotes_have_different_hashes() -> None:
+    assert statement_hash("DELETE FROM public.t WHERE a = 'x  y'") != statement_hash(
+        "DELETE FROM public.t WHERE a = 'x y'"
+    )
+    assert statement_hash('DROP TABLE public."a  b"') != statement_hash(
+        'DROP TABLE public."a b"'
+    )
+
+
+def test_comments_and_layout_outside_quotes_are_normalized() -> None:
+    parsed = parse_postgres_statements(
+        "delete   from public.customers -- all of them\n where id = 1 /* one */ ;"
+    )
+    assert [item.normalized_sql for item in parsed] == [
+        "DELETE FROM public.customers WHERE id = 1"
+    ]
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    [
+        "DELETE FROM public.customers",
+        "DELETE FROM public.orders WHERE id = 1",
+        "DELETE FROM public.customers WHERE id = 1; DROP TABLE public.customers",
+        "",
+    ],
+)
+def test_statement_is_refused_when_normalizing_changes_its_meaning(
+    monkeypatch, rewritten: str
+) -> None:
+    monkeypatch.setattr(postgres_sql.postgast, "deparse", lambda tree: rewritten)
+
+    with pytest.raises(ValidationError, match="changed meaning"):
+        PostgresStatementClassifier().classify_script(
+            "DELETE FROM public.customers WHERE id = 1"
+        )
+
+
+def test_nul_character_cannot_hide_the_rest_of_a_script() -> None:
+    with pytest.raises(ValidationError, match="failed to parse"):
+        PostgresStatementClassifier().classify_script(
+            "SELECT 1\x00; DROP TABLE public.customers"
+        )
+
+
+@pytest.mark.parametrize(
+    ("sql", "object_type"),
+    [
+        ("DROP SCHEMA customers", "OBJECT_SCHEMA"),
+        ("DROP TYPE public.customers", "OBJECT_TYPE"),
+        ("DROP FUNCTION public.customers()", "OBJECT_FUNCTION"),
+        # A trigger is named after its table, so (table, trigger) must not be
+        # read as (schema, table).
+        ("DROP TRIGGER customers ON other.public", "OBJECT_TRIGGER"),
+        ("DROP POLICY customers ON other.public", "OBJECT_POLICY"),
+    ],
+)
+def test_drop_of_other_objects_is_refused(sql: str, object_type: str) -> None:
+    with pytest.raises(ValidationError, match="DROP is supported only for") as exc_info:
+        PostgresStatementClassifier().classify_script(sql)
+    assert exc_info.value.details == {"object_type": object_type}
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        ("WITH t AS (SELECT * FROM a.source) SELECT * FROM t", {("a", "source")}),
+        # The target of a write is always a table, even next to a CTE of the
+        # same name.
+        ("WITH t AS (SELECT 1) DELETE FROM t", {(None, "t")}),
+        ("WITH t AS (SELECT 1) INSERT INTO t SELECT * FROM t", {(None, "t")}),
+        # Without RECURSIVE, a CTE does not see its own name or later ones.
+        ("WITH t AS (SELECT * FROM t) SELECT * FROM t", {(None, "t")}),
+        ("WITH x AS (SELECT * FROM y), y AS (SELECT 1) SELECT * FROM x", {(None, "y")}),
+        ("WITH RECURSIVE t AS (SELECT 1 UNION SELECT * FROM t) SELECT * FROM t", set()),
+        # A CTE in a subquery does not hide the outer table.
+        (
+            "SELECT * FROM t WHERE EXISTS (WITH t AS (SELECT 1) SELECT * FROM t)",
+            {(None, "t")},
+        ),
+        ("SELECT * FROM a.t AS x FOR UPDATE OF x", {("a", "t")}),
+        ("DROP TABLE a.t, u", {("a", "t"), (None, "u")}),
+        ("DROP TRIGGER guard ON a.t", {("a", "t")}),
+        ("DROP CAST (int4 AS text)", set()),
+    ],
+)
+def test_referenced_relations_follow_cte_scope(sql: str, expected: set) -> None:
+    refs = referenced_relation_refs(sql)
+    assert {(ref.get("schema_name"), ref["table_name"]) for ref in refs} == expected
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM public.customers WHERE note = " + " || ".join(["'x'"] * 400),
+        "SELECT * FROM " + "(SELECT * FROM " * 100 + "public.customers" + " x)" * 100,
+    ],
+)
+def test_deeply_nested_sql_is_refused_but_still_seen_by_bypass_detection(sql) -> None:
+    with pytest.raises(ValidationError, match="failed to parse"):
+        PostgresStatementClassifier().classify_script(sql)
+    assert referenced_relation_refs(sql) == [
+        {"schema_name": "public", "table_name": "customers"}
+    ]
+
+
+def test_sql_that_does_not_parse_is_refused_everywhere() -> None:
+    for function in (
+        PostgresStatementClassifier().classify_script,
+        referenced_relation_refs,
+        statement_verbs,
+    ):
+        with pytest.raises(ValidationError, match="failed to parse"):
+            function("DELETE FORM public.customers")

@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "CatalogStatus": {
+      "description": "Reconciliation state for a protected resource catalog entry.",
+      "enum": [
+        "known",
+        "unknown",
+        "stale",
+        "drifted"
+      ],
+      "title": "CatalogStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Discovered resource state and catalog reconciliation outcome.",
+  "properties": {
+    "catalog_status": {
+      "$ref": "#/$defs/CatalogStatus"
+    },
+    "discovered_resource": {
+      "additionalProperties": true,
+      "title": "Discovered Resource",
+      "type": "object"
+    },
+    "freshness_timestamp": {
+      "format": "date-time",
+      "title": "Freshness Timestamp",
+      "type": "string"
+    },
+    "provenance": {
+      "title": "Provenance",
+      "type": "string"
+    },
+    "provider": {
+      "default": "postgres",
+      "title": "Provider",
+      "type": "string"
+    },
+    "resource_id": {
+      "title": "Resource Id",
+      "type": "string"
+    },
+    "reviewer_resolution_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reviewer Resolution Status"
+    }
+  },
+  "required": [
+    "resource_id",
+    "discovered_resource",
+    "catalog_status",
+    "provenance"
+  ],
+  "title": "CatalogSource",
+  "type": "object"
+}

@@ -1,0 +1,22 @@
+{
+  "adapter_type": "git",
+  "submitted_by": "cli-user",
+  "actions": [
+    {
+      "action_type": "apply_unified_diff",
+      "action_schema_version": "v1",
+      "target": {
+        "repo_path": "__REPO_PATH__",
+        "branch": "gaep-demo"
+      },
+      "payload": {
+        "diff": "--- /dev/null\n+++ b/bulk/file_01.txt\n@@ -0,0 +1 @@\n+file 1\n--- /dev/null\n+++ b/bulk/file_02.txt\n@@ -0,0 +1 @@\n+file 2\n--- /dev/null\n+++ b/bulk/file_03.txt\n@@ -0,0 +1 @@\n+file 3\n--- /dev/null\n+++ b/bulk/file_04.txt\n@@ -0,0 +1 @@\n+file 4\n--- /dev/null\n+++ b/bulk/file_05.txt\n@@ -0,0 +1 @@\n+file 5\n--- /dev/null\n+++ b/bulk/file_06.txt\n@@ -0,0 +1 @@\n+file 6\n--- /dev/null\n+++ b/bulk/file_07.txt\n@@ -0,0 +1 @@\n+file 7\n--- /dev/null\n+++ b/bulk/file_08.txt\n@@ -0,0 +1 @@\n+file 8\n--- /dev/null\n+++ b/bulk/file_09.txt\n@@ -0,0 +1 @@\n+file 9\n--- /dev/null\n+++ b/bulk/file_10.txt\n@@ -0,0 +1 @@\n+file 10\n--- /dev/null\n+++ b/bulk/file_11.txt\n@@ -0,0 +1 @@\n+file 11\n--- /dev/null\n+++ b/bulk/file_12.txt\n@@ -0,0 +1 @@\n+file 12\n--- /dev/null\n+++ b/bulk/file_13.txt\n@@ -0,0 +1 @@\n+file 13\n--- /dev/null\n+++ b/bulk/file_14.txt\n@@ -0,0 +1 @@\n+file 14\n--- /dev/null\n+++ b/bulk/file_15.txt\n@@ -0,0 +1 @@\n+file 15\n--- /dev/null\n+++ b/bulk/file_16.txt\n@@ -0,0 +1 @@\n+file 16\n--- /dev/null\n+++ b/bulk/file_17.txt\n@@ -0,0 +1 @@\n+file 17\n--- /dev/null\n+++ b/bulk/file_18.txt\n@@ -0,0 +1 @@\n+file 18\n--- /dev/null\n+++ b/bulk/file_19.txt\n@@ -0,0 +1 @@\n+file 19\n--- /dev/null\n+++ b/bulk/file_20.txt\n@@ -0,0 +1 @@\n+file 20\n--- /dev/null\n+++ b/bulk/file_21.txt\n@@ -0,0 +1 @@\n+file 21\n--- /dev/null\n+++ b/bulk/file_22.txt\n@@ -0,0 +1 @@\n+file 22\n--- /dev/null\n+++ b/bulk/file_23.txt\n@@ -0,0 +1 @@\n+file 23\n--- /dev/null\n+++ b/bulk/file_24.txt\n@@ -0,0 +1 @@\n+file 24\n--- /dev/null\n+++ b/bulk/file_25.txt\n@@ -0,0 +1 @@\n+file 25\n--- /dev/null\n+++ b/bulk/file_26.txt\n@@ -0,0 +1 @@\n+file 26\n--- /dev/null\n+++ b/bulk/file_27.txt\n@@ -0,0 +1 @@\n+file 27\n--- /dev/null\n+++ b/bulk/file_28.txt\n@@ -0,0 +1 @@\n+file 28\n--- /dev/null\n+++ b/bulk/file_29.txt\n@@ -0,0 +1 @@\n+file 29\n--- /dev/null\n+++ b/bulk/file_30.txt\n@@ -0,0 +1 @@\n+file 30\n--- /dev/null\n+++ b/bulk/file_31.txt\n@@ -0,0 +1 @@\n+file 31\n--- /dev/null\n+++ b/bulk/file_32.txt\n@@ -0,0 +1 @@\n+file 32\n--- /dev/null\n+++ b/bulk/file_33.txt\n@@ -0,0 +1 @@\n+file 33\n--- /dev/null\n+++ b/bulk/file_34.txt\n@@ -0,0 +1 @@\n+file 34\n--- /dev/null\n+++ b/bulk/file_35.txt\n@@ -0,0 +1 @@\n+file 35\n--- /dev/null\n+++ b/bulk/file_36.txt\n@@ -0,0 +1 @@\n+file 36\n--- /dev/null\n+++ b/bulk/file_37.txt\n@@ -0,0 +1 @@\n+file 37\n--- /dev/null\n+++ b/bulk/file_38.txt\n@@ -0,0 +1 @@\n+file 38\n--- /dev/null\n+++ b/bulk/file_39.txt\n@@ -0,0 +1 @@\n+file 39\n--- /dev/null\n+++ b/bulk/file_40.txt\n@@ -0,0 +1 @@\n+file 40\n--- /dev/null\n+++ b/bulk/file_41.txt\n@@ -0,0 +1 @@\n+file 41\n--- /dev/null\n+++ b/bulk/file_42.txt\n@@ -0,0 +1 @@\n+file 42\n--- /dev/null\n+++ b/bulk/file_43.txt\n@@ -0,0 +1 @@\n+file 43\n--- /dev/null\n+++ b/bulk/file_44.txt\n@@ -0,0 +1 @@\n+file 44\n--- /dev/null\n+++ b/bulk/file_45.txt\n@@ -0,0 +1 @@\n+file 45\n--- /dev/null\n+++ b/bulk/file_46.txt\n@@ -0,0 +1 @@\n+file 46\n--- /dev/null\n+++ b/bulk/file_47.txt\n@@ -0,0 +1 @@\n+file 47\n--- /dev/null\n+++ b/bulk/file_48.txt\n@@ -0,0 +1 @@\n+file 48\n--- /dev/null\n+++ b/bulk/file_49.txt\n@@ -0,0 +1 @@\n+file 49\n--- /dev/null\n+++ b/bulk/file_50.txt\n@@ -0,0 +1 @@\n+file 50\n--- /dev/null\n+++ b/bulk/file_51.txt\n@@ -0,0 +1 @@\n+file 51\n"
+      },
+      "idempotency_key": "example-approval-transaction",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "cli-example"
+      }
+    }
+  ]
+}

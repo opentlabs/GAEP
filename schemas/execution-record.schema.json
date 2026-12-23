@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "ExecutionStatus": {
+      "description": "Execution result states.",
+      "enum": [
+        "success",
+        "failed"
+      ],
+      "title": "ExecutionStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Execution output for a transaction.",
+  "properties": {
+    "adapter_results": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Adapter Results",
+      "type": "array"
+    },
+    "executed_at": {
+      "format": "date-time",
+      "title": "Executed At",
+      "type": "string"
+    },
+    "execution_status": {
+      "$ref": "#/$defs/ExecutionStatus"
+    },
+    "transaction_id": {
+      "title": "Transaction Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transaction_id",
+    "execution_status",
+    "adapter_results"
+  ],
+  "title": "ExecutionRecord",
+  "type": "object"
+}

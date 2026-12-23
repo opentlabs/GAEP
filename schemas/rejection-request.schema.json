@@ -1,0 +1,28 @@
+{
+  "description": "Manual rejection payload.",
+  "properties": {
+    "reason": {
+      "description": "Reason the transaction was rejected",
+      "title": "Reason",
+      "type": "string"
+    },
+    "rejected_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human or system identity rejecting the transaction",
+      "title": "Rejected By"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "RejectionRequest",
+  "type": "object"
+}

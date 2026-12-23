@@ -1,0 +1,26 @@
+{
+  "adapter_type": "safety_gateway",
+  "submitted_by": "agent-bot",
+  "actions": [
+    {
+      "action_type": "s3.delete_bucket",
+      "action_schema_version": "v1",
+      "target": {
+        "environment": "production",
+        "resource_type": "s3_bucket",
+        "resource_id": "customer-backups",
+        "provider": "s3"
+      },
+      "payload": {
+        "operation": "delete_bucket",
+        "irreversible": true,
+        "reason": "agent proposed deleting old backup bucket"
+      },
+      "idempotency_key": "example-s3-backup-delete",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "agent-bot"
+      }
+    }
+  ]
+}

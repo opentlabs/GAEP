@@ -1,0 +1,26 @@
+{
+  "adapter_type": "safety_gateway",
+  "submitted_by": "agent-bot",
+  "actions": [
+    {
+      "action_type": "railway.delete_service",
+      "action_schema_version": "v1",
+      "target": {
+        "environment": "production",
+        "resource_type": "railway_service",
+        "resource_id": "customer-api",
+        "provider": "railway"
+      },
+      "payload": {
+        "operation": "delete_service",
+        "irreversible": true,
+        "reason": "agent proposed deleting unused service"
+      },
+      "idempotency_key": "example-railway-service-delete",
+      "meta": {
+        "confidence_score": 1.0,
+        "proposed_by": "agent-bot"
+      }
+    }
+  ]
+}
