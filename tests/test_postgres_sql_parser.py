@@ -37,6 +37,22 @@ def test_statements_that_differ_only_inside_quotes_have_different_hashes() -> No
     )
 
 
+@pytest.mark.parametrize("character", ["\u00a0", "\u2003", "\u3000", "\x85", "\x1c"])
+def test_only_sql_whitespace_is_trimmed_from_a_statement(character: str) -> None:
+    # PostgreSQL reads most of these as part of the table name.
+    approved = "DROP TABLE public.customers"
+    assert statement_hash(f" \n{approved} ;\t;\n") == statement_hash(approved)
+    assert statement_hash(approved + character) != statement_hash(approved)
+
+    try:
+        refs = PostgresStatementClassifier().classify_script(approved + character)[
+            0
+        ].object_refs
+    except ValidationError:
+        return
+    assert refs == [{"schema_name": "public", "table_name": "customers" + character}]
+
+
 def test_comments_and_layout_outside_quotes_are_normalized() -> None:
     parsed = parse_postgres_statements(
         "delete   from public.customers -- all of them\n where id = 1 /* one */ ;"
@@ -142,3 +158,29 @@ def test_sql_that_does_not_parse_is_refused_everywhere() -> None:
     ):
         with pytest.raises(ValidationError, match="failed to parse"):
             function("DELETE FORM public.customers")
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        # A CTE inside a subquery does not hide a table that is locked outside.
+        (
+            "SELECT 1 FROM public.customers, secret "
+            "WHERE EXISTS (WITH secret AS (SELECT 1) SELECT 1) FOR UPDATE",
+            {("public", "customers"), (None, "secret")},
+        ),
+        # Row locks do not reach into a CTE.
+        ("WITH c AS (SELECT * FROM public.customers) SELECT * FROM c FOR UPDATE", set()),
+        (
+            "SELECT * FROM (WITH c AS (SELECT 1) SELECT * FROM c, a.t) x FOR UPDATE",
+            {("a", "t")},
+        ),
+        (
+            "WITH c AS (SELECT * FROM a.t FOR UPDATE) SELECT * FROM c",
+            {("a", "t")},
+        ),
+    ],
+)
+def test_locking_select_targets_follow_cte_scope(sql: str, expected: set) -> None:
+    refs = PostgresStatementClassifier().classify_script(sql)[0].object_refs
+    assert {(ref.get("schema_name"), ref["table_name"]) for ref in refs} == expected

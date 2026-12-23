@@ -56,6 +56,10 @@ DROPPABLE_RELATIONS = {
 
 DROPPED_WITH_TABLE_NAME = {pg.OBJECT_TRIGGER, pg.OBJECT_RULE, pg.OBJECT_POLICY}
 
+# What PostgreSQL skips between tokens. Python's own idea of whitespace is wider:
+# a no-break space, for one, is part of a name in SQL.
+SQL_WHITESPACE = " \t\n\r\f"
+
 # Offsets into the SQL text. They change when a statement is rewritten, and
 # they carry no meaning.
 POSITION_FIELDS = {
@@ -226,7 +230,7 @@ def parse_postgres_statements(sql: str) -> list[ParsedPostgresStatement]:
 def _parse(sql: str) -> list[Any]:
     """Return the raw parse tree of every statement in ``sql``."""
 
-    stripped = sql.strip()
+    stripped = sql.strip(SQL_WHITESPACE)
     if not stripped:
         return []
     if "\x00" in stripped:
@@ -269,7 +273,7 @@ def normalize_sql_statement(statement: str) -> str:
     literal or a quoted identifier.
     """
 
-    return statement.strip().rstrip(";").strip()
+    return statement.strip(SQL_WHITESPACE).rstrip(";" + SQL_WHITESPACE)
 
 
 def statement_hash(statement: str) -> str:
@@ -426,27 +430,64 @@ def _has_locking_clause(node: Any) -> bool:
     return bool(_nodes_of_type(node, "LockingClause"))
 
 
+def _cte_scopes(
+    node: Any, ctes: frozenset[str]
+) -> tuple[list[tuple[Any, frozenset[str]]], frozenset[str]]:
+    """Return the CTEs of ``node`` and the CTE names its other parts can see.
+
+    ``ctes`` holds the names visible outside ``node``. Each CTE comes with the
+    names it can see itself: the earlier ones, or all with ``RECURSIVE``.
+    """
+
+    if "with_clause" not in node.DESCRIPTOR.fields_by_name or not node.HasField(
+        "with_clause"
+    ):
+        return [], ctes
+    expressions = _children(node.with_clause, "ctes")
+    if node.with_clause.recursive:
+        ctes = ctes | {item.ctename for item in expressions}
+    scoped = []
+    for item in expressions:
+        scoped.append((item, ctes))
+        ctes = ctes | {item.ctename}
+    return scoped, ctes
+
+
+def _child_messages(node: Any) -> Iterator[tuple[Any, bool]]:
+    """Yield the messages directly below ``node``, except its CTEs.
+
+    The flag is true for a child in a generic ``Node`` wrapper.
+    """
+
+    for descriptor, value in node.ListFields():
+        if descriptor.message_type is None or descriptor.name == "with_clause":
+            continue
+        for item in _as_messages(value):
+            child = _unwrap(item)
+            if child is not None:
+                yield child, child is not item
+
+
 def _collect_from_clause_range_vars(
-    item: Any, cte_names: set[str]
+    item: Any, ctes: frozenset[str]
 ) -> list[tuple[str, dict[str, str]]]:
     kind = _type_name(item)
     if kind == "RangeVar":
-        if not item.schemaname and item.relname in cte_names:
+        if not item.schemaname and item.relname in ctes:
             return []
         return [(item.alias.aliasname or item.relname, _range_var_ref(item))]
     if kind == "JoinExpr":
         return _collect_from_clause_range_vars(
-            _child(item, "larg"), cte_names
-        ) + _collect_from_clause_range_vars(_child(item, "rarg"), cte_names)
+            _child(item, "larg"), ctes
+        ) + _collect_from_clause_range_vars(_child(item, "rarg"), ctes)
     if kind == "RangeSubselect":
         subquery = _child(item, "subquery")
         if _type_name(subquery) != "SelectStmt":
             return []
+        _, ctes = _cte_scopes(subquery, ctes)
         inner: list[tuple[str, dict[str, str]]] = []
         for sub_item in _children(subquery, "from_clause"):
-            for sub_key, sub_ref in _collect_from_clause_range_vars(
-                sub_item, cte_names
-            ):
+            for sub_key, sub_ref in _collect_from_clause_range_vars(sub_item, ctes):
                 inner.append((sub_key, sub_ref))
                 if item.alias.aliasname:
                     inner.append((item.alias.aliasname, sub_ref))
@@ -455,28 +496,38 @@ def _collect_from_clause_range_vars(
 
 
 def _collect_select_from_refs(
-    select_node: Any, cte_names: set[str]
+    select_node: Any, ctes: frozenset[str]
 ) -> list[tuple[str, dict[str, str]]]:
+    _, ctes = _cte_scopes(select_node, ctes)
     refs: list[tuple[str, dict[str, str]]] = []
     for from_item in _children(select_node, "from_clause"):
-        refs.extend(_collect_from_clause_range_vars(from_item, cte_names))
+        refs.extend(_collect_from_clause_range_vars(from_item, ctes))
     for side in ("larg", "rarg"):
         branch = _child(select_node, side)
         if branch is not None:
-            refs.extend(_collect_select_from_refs(branch, cte_names))
+            refs.extend(_collect_select_from_refs(branch, ctes))
     return refs
 
 
+def _selects_with_ctes(
+    node: Any, ctes: frozenset[str]
+) -> Iterator[tuple[Any, frozenset[str]]]:
+    if _type_name(node) == "SelectStmt":
+        yield node, ctes
+    expressions, ctes = _cte_scopes(node, ctes)
+    for item, visible in expressions:
+        yield from _selects_with_ctes(item, visible)
+    for child, _ in _child_messages(node):
+        yield from _selects_with_ctes(child, ctes)
+
+
 def _locking_select_object_refs(root: Any) -> list[dict[str, str]]:
-    cte_names = {
-        item.ctename for item in _nodes_of_type(root, "CommonTableExpr") if item.ctename
-    }
     refs: list[dict[str, str]] = []
-    for node in _nodes_of_type(root, "SelectStmt"):
+    for node, ctes in _selects_with_ctes(root, frozenset()):
         clauses = _children(node, "locking_clause")
         if not clauses:
             continue
-        from_refs = _collect_select_from_refs(node, cte_names)
+        from_refs = _collect_select_from_refs(node, ctes)
         for clause in clauses:
             locked_rels = _children(clause, "locked_rels")
             if not locked_rels:
@@ -693,24 +744,14 @@ def _relation_refs(node: Any, ctes: frozenset[str]) -> Iterator[dict[str, str]]:
     if kind == "LockingClause":
         # FOR UPDATE OF names items already listed in FROM, often by alias.
         return
-    if "with_clause" in node.DESCRIPTOR.fields_by_name and node.HasField("with_clause"):
-        expressions = _children(node.with_clause, "ctes")
-        if node.with_clause.recursive:
-            ctes = ctes | {item.ctename for item in expressions}
-        for item in expressions:
-            yield from _relation_refs(item, ctes)
-            ctes = ctes | {item.ctename}
-    for descriptor, value in node.ListFields():
-        if descriptor.message_type is None or descriptor.name == "with_clause":
-            continue
-        for item in _as_messages(value):
-            child = _unwrap(item)
-            if child is None:
-                continue
-            if _type_name(child) != "RangeVar":
-                yield from _relation_refs(child, ctes)
-            elif child is item or child.schemaname or child.relname not in ctes:
-                yield _range_var_ref(child)
+    expressions, ctes = _cte_scopes(node, ctes)
+    for item, visible in expressions:
+        yield from _relation_refs(item, visible)
+    for child, is_wrapped in _child_messages(node):
+        if _type_name(child) != "RangeVar":
+            yield from _relation_refs(child, ctes)
+        elif not is_wrapped or child.schemaname or child.relname not in ctes:
+            yield _range_var_ref(child)
 
 
 def statement_verbs(sql: str) -> list[str]:
