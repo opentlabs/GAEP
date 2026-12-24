@@ -87,6 +87,8 @@ def test_nul_character_cannot_hide_the_rest_of_a_script() -> None:
         PostgresStatementClassifier().classify_script(
             "SELECT 1\x00; DROP TABLE public.customers"
         )
+    with pytest.raises(ValidationError, match="failed to parse"):
+        referenced_relation_refs("SELECT 1\x00; DROP TABLE public.customers")
 
 
 @pytest.mark.parametrize(
@@ -184,3 +186,51 @@ def test_sql_that_does_not_parse_is_refused_everywhere() -> None:
 def test_locking_select_targets_follow_cte_scope(sql: str, expected: set) -> None:
     refs = PostgresStatementClassifier().classify_script(sql)[0].object_refs
     assert {(ref.get("schema_name"), ref["table_name"]) for ref in refs} == expected
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ALTER TABLE a.t ATTACH PARTITION b.other FOR VALUES FROM (1) TO (9)",
+        "ALTER TABLE a.t ATTACH PARTITION b.other DEFAULT",
+        "ALTER TABLE a.t DETACH PARTITION b.other",
+        "ALTER TABLE a.t DETACH PARTITION b.other CONCURRENTLY",
+        "ALTER INDEX a.t ATTACH PARTITION b.other",
+        "ALTER TABLE a.t INHERIT b.other",
+        "ALTER TABLE a.t NO INHERIT b.other",
+        "ALTER TABLE a.t ADD CONSTRAINT f FOREIGN KEY (c) REFERENCES b.other (id)",
+        "ALTER TABLE a.t ADD COLUMN c int REFERENCES b.other",
+        "ALTER TABLE a.t ADD COLUMN x int, ADD COLUMN c int REFERENCES b.other",
+        "CREATE TABLE a.t PARTITION OF b.other FOR VALUES FROM (1) TO (9)",
+        "CREATE TABLE a.t () INHERITS (b.other)",
+        "CREATE TABLE a.t (c int REFERENCES b.other)",
+        "CREATE TABLE a.t (c int, FOREIGN KEY (c) REFERENCES b.other (id))",
+    ],
+)
+def test_second_table_of_create_and_alter_is_a_target(sql: str) -> None:
+    refs = PostgresStatementClassifier().classify_script(sql)[0].object_refs
+    assert refs == [
+        {"schema_name": "a", "table_name": "t"},
+        {"schema_name": "b", "table_name": "other"},
+    ]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # LIKE copies the definition, so it only reads the other table.
+        "CREATE TABLE a.t (LIKE b.other INCLUDING ALL)",
+        "CREATE TABLE a.t (id int PRIMARY KEY, parent int REFERENCES a.t (id))",
+        "ALTER TABLE a.t ADD CONSTRAINT f FOREIGN KEY (parent) REFERENCES a.t (id)",
+    ],
+)
+def test_reads_and_self_references_add_no_target(sql: str) -> None:
+    refs = PostgresStatementClassifier().classify_script(sql)[0].object_refs
+    assert refs == [{"schema_name": "a", "table_name": "t"}]
+
+
+def test_a_location_that_is_text_counts_when_statements_are_compared() -> None:
+    first, second = postgres_sql._parse(
+        "CREATE TABLESPACE s LOCATION '/a'; CREATE TABLESPACE s LOCATION '/b'"
+    )
+    assert not postgres_sql._same_statement(first, second)

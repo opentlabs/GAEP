@@ -1546,6 +1546,44 @@ def test_postgres_insert_must_target_the_cataloged_table(
     assert response.json()["detail"]["code"] == "validation_error"
 
 
+@pytest.mark.parametrize(
+    ("sql", "status_code"),
+    [
+        (
+            "ALTER TABLE public.customers ATTACH PARTITION public.orders "
+            "FOR VALUES FROM (1) TO (9);",
+            400,
+        ),
+        ("ALTER TABLE public.customers INHERIT public.orders;", 400),
+        ("ALTER TABLE public.customers ADD COLUMN o int REFERENCES public.orders;", 400),
+        ("ALTER TABLE public.customers ADD COLUMN o int REFERENCES public.customers;", 200),
+    ],
+)
+def test_postgres_alter_must_not_reach_a_second_table(
+    settings, tmp_path: Path, sql: str, status_code: int
+) -> None:
+    app, _catalog, structure = _single_approval_app(settings, tmp_path)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/transactions",
+            json=_postgres_payload(
+                sql=sql,
+                structure=structure,
+                environment="staging",
+                include_backup_evidence=False,
+                idempotency_key="postgres-alter-second-table",
+            ),
+        )
+
+    assert response.status_code == status_code, response.text
+    if status_code == 400:
+        message = response.json()["detail"]["message"]
+        assert "outside the cataloged resource" in message
+    else:
+        assert response.json()["status"] == "awaiting_approval"
+
+
 def test_postgres_insert_into_the_cataloged_table_still_executes(
     settings, tmp_path: Path
 ) -> None:

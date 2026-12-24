@@ -76,6 +76,12 @@ Static SQL classification parses the top-level statement AST and nested clauses
 triggers. A `SELECT` or `INSERT` statement can invoke a function or trigger that
 attempts writes the parser cannot observe.
 
+The safety case lists the tables a statement names. It does not list tables that
+PostgreSQL reaches through them: partitions and inheritance children of a named
+table, and tables whose foreign keys to it use `ON DELETE` or `ON UPDATE` actions
+such as `CASCADE`. Check for those before approving a `DELETE`, `UPDATE`, `DROP`
+or `TRUNCATE`.
+
 To reduce this risk at execution time:
 
 - The classifier rejects `CASCADE` clauses (`DROP_CASCADE` anywhere in the

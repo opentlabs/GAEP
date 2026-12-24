@@ -261,7 +261,10 @@ def _without_positions(message: Any) -> Any:
         for descriptor, value in current.ListFields():
             if descriptor.message_type is not None:
                 pending.extend(_as_messages(value))
-            elif descriptor.name in POSITION_FIELDS:
+            elif (
+                descriptor.name in POSITION_FIELDS
+                and descriptor.type == descriptor.TYPE_INT32
+            ):
                 current.ClearField(descriptor.name)
     return copy
 
@@ -378,14 +381,17 @@ def _statement_verb(node: Any) -> str | None:
     }.get(kind)
 
 
-def _walk_ast_nodes(root: Any) -> list[Any]:
-    """Return ``root`` and every message below it, without ``Node`` wrappers."""
+def _walk_ast_nodes(root: Any, *, skip: str | None = None) -> list[Any]:
+    """Return ``root`` and every message below it, without ``Node`` wrappers.
+
+    Messages of the type ``skip`` are left out with everything below them.
+    """
 
     nodes: list[Any] = []
     pending = [root]
     while pending:
         current = pending.pop()
-        if current is None:
+        if current is None or _type_name(current) == skip:
             continue
         nodes.append(current)
         children = [
@@ -569,14 +575,20 @@ def _extract_object_refs_single(node: Any) -> list[dict[str, str]]:
         "UpdateStmt",
         "InsertStmt",
         "MergeStmt",
-        "CreateStmt",
-        "AlterTableStmt",
         "IndexStmt",
         "ReindexStmt",
         "ClusterStmt",
     }:
         relation = _child(node, "relation")
         return [_range_var_ref(relation)] if relation is not None else []
+    if kind in {"CreateStmt", "AlterTableStmt"}:
+        # These can change or lock a second table: a partition, a parent, or the
+        # table a foreign key references. LIKE only reads the table it names.
+        return [
+            _range_var_ref(item)
+            for item in _walk_ast_nodes(node, skip="TableLikeClause")
+            if _type_name(item) == "RangeVar"
+        ]
     if kind in {"CreateTableAsStmt", "SelectStmt"}:
         into_clauses = (
             [_child(node, "into")]
@@ -699,6 +711,8 @@ def referenced_relation_refs(sql: str) -> list[dict[str, str]]:
     try:
         statements = _parse(sql)
     except ValidationError:
+        if "\x00" in sql:
+            raise
         # A parse tree nested about 100 levels deep cannot be loaded, so such a
         # statement is never approved. Bypass detection still has to see it, and
         # the parser's own flat summary names its tables.

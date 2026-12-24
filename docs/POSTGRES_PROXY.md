@@ -27,7 +27,12 @@ proxy:
   same way to the safety case stored for review.
 - `INSERT ... ON CONFLICT DO UPDATE` classifies as destructive, because it
   overwrites existing rows. Every write statement (`INSERT` included) must name
-  the cataloged table with a schema-qualified relation.
+  the cataloged table with a schema-qualified relation. The same applies to
+  every other table the statement names, except tables it only reads. Commands
+  that tie two tables together are therefore refused: `ATTACH PARTITION`,
+  `DETACH PARTITION`, `INHERIT`, `NO INHERIT`, `PARTITION OF`, `INHERITS`, and a
+  foreign key that references another table. Run those as migrations, before the
+  lockdown guards are installed or in a maintenance window.
 - Backup evidence counts only when it maps to the resource under review and,
   when the catalog names one, to that resource's backup resource ID.
 - The credential broker validates the catalog credential profile and issues a
