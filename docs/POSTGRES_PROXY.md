@@ -75,7 +75,10 @@ of two identities:
   lockdown guards refuse the writer outright, because its login role is not
   allowlisted. Before each writer transaction the proxy checks that the writer
   is not a superuser and not a member of an allowlisted role or a superuser
-  role, and refuses to run the bundle otherwise.
+  role, and refuses to run the bundle otherwise. On PostgreSQL 17 and later it
+  also checks that the `event_triggers` setting is on for the writer and that
+  the writer cannot turn it off, because two of the three guards do not fire
+  while it is off.
 
 Two identities are needed because `gaep.allow_destructive` is ordinary SQL
 state: any statement in a transaction can turn it on with `set_config`, so the

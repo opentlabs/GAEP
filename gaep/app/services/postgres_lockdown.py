@@ -27,12 +27,16 @@ guards are still in place:
   allowlisted role memberships, roles that can take over an allowlisted role,
   trusted writer roles, the database owner, login-capable superusers, and
   members of superuser roles or of the predefined roles that can gain
-  superuser-level access.
+  superuser-level access;
+- on PostgreSQL 17 and later the verifier also checks ``event_triggers``, the
+  setting that turns every event trigger off: its value, the defaults stored
+  for roles and databases, and the roles that may change it.
 
 Superusers remain the residual trust root. Disabling or replacing the guards
 shows up as drift on the next scan, but a superuser can also switch its
-session to an allowlisted role inside one transaction, which leaves nothing
-for the verifier to find.
+session to an allowlisted role inside one transaction, or turn
+``event_triggers`` off for its own session, which leaves nothing for the
+verifier to find.
 """
 
 from __future__ import annotations
@@ -54,6 +58,11 @@ DROP_GUARD_FUNCTION = "gaep_lockdown_block_drop"
 DML_GUARD_FUNCTION = "gaep_lockdown_block_dml"
 DESTRUCTIVE_INTENT_SETTING = "gaep.allow_destructive"
 GUARD_SEARCH_PATH = "pg_catalog, pg_temp"
+# Added in PostgreSQL 17. While it is off no event trigger fires, not even an
+# ENABLE ALWAYS one, so the DDL guard and the sql_drop guard do nothing. The
+# table guards still fire, but nothing then stops ALTER TABLE from disabling
+# them. Only a superuser, or a role granted SET on it, can change it.
+EVENT_TRIGGERS_SETTING = "event_triggers"
 
 GUARDED_DDL_TAGS: tuple[str, ...] = (
     "DROP TABLE",
@@ -178,6 +187,22 @@ STATUS_UNCONFIGURED = "unconfigured"
 # session-locally (no persistent drift) and silently skip any "O"-state guard.
 _ALWAYS_TRIGGER_STATE = "A"
 _DISABLED_TRIGGER_STATE = "D"
+
+# pg_settings.source values that say where a setting's value came from. The
+# shared ones apply to every role that has no default of its own; the stored
+# ones come from ALTER ROLE or ALTER DATABASE and are listed in
+# pg_db_role_setting.
+_SHARED_SETTING_SOURCES = frozenset(
+    {
+        "default",
+        "environment variable",
+        "configuration file",
+        "command line",
+        "global",
+        "database",
+    }
+)
+_STORED_SETTING_SOURCES = frozenset({"global", "database", "user", "database user"})
 
 
 def render_guard_function_bodies(allowed_roles: Iterable[str]) -> dict[str, str]:
@@ -383,6 +408,10 @@ class LockdownState:
     role_membership_rows: list[dict[str, Any]] = field(default_factory=list)
     createrole_rows: list[dict[str, Any]] = field(default_factory=list)
     database_owner_rows: list[dict[str, Any]] = field(default_factory=list)
+    # None before PostgreSQL 17, which has no event_triggers setting.
+    event_triggers_setting: dict[str, Any] | None = None
+    event_triggers_default_rows: list[dict[str, Any]] = field(default_factory=list)
+    event_triggers_grant_rows: list[dict[str, Any]] = field(default_factory=list)
 
 
 class PostgresLockdownVerifier:
@@ -670,6 +699,50 @@ class PostgresLockdownVerifier:
                 WHERE d.datname = current_database()
                 """
             ).fetchall()
+            event_triggers_setting = connection.execute(
+                "SELECT setting, source FROM pg_settings WHERE name = %s",
+                (EVENT_TRIGGERS_SETTING,),
+            ).fetchone()
+            event_triggers_default_rows: list[dict[str, Any]] = []
+            event_triggers_grant_rows: list[dict[str, Any]] = []
+            if event_triggers_setting is not None:
+                # A default stored for this database wins over one stored for
+                # every database, so keep one row per role. setrole 0 is a
+                # default for all roles, and its role is NULL here.
+                event_triggers_default_rows = connection.execute(
+                    """
+                    SELECT DISTINCT ON (s.setrole)
+                           pg_get_userbyid(NULLIF(s.setrole, 0)) AS role,
+                           s.setdatabase <> 0 AS this_database_only,
+                           split_part(entry, '=', 2)::boolean AS enabled
+                    FROM pg_db_role_setting s
+                    CROSS JOIN LATERAL unnest(s.setconfig) AS entry
+                    WHERE split_part(entry, '=', 1) = %s
+                      AND s.setdatabase IN (
+                          0,
+                          (SELECT d.oid FROM pg_database d
+                           WHERE d.datname = current_database())
+                      )
+                    ORDER BY s.setrole, s.setdatabase DESC
+                    """,
+                    (EVENT_TRIGGERS_SETTING,),
+                ).fetchall()
+                event_triggers_grant_rows = connection.execute(
+                    """
+                    SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC'
+                                ELSE pg_get_userbyid(a.grantee)
+                           END AS grantee,
+                           array_agg(DISTINCT a.privilege_type::text) AS privileges
+                    FROM pg_parameter_acl p
+                    CROSS JOIN LATERAL aclexplode(p.paracl) AS a
+                    LEFT JOIN pg_roles r ON r.oid = a.grantee
+                    WHERE p.parname = %s
+                      AND r.rolsuper IS NOT TRUE
+                    GROUP BY a.grantee
+                    ORDER BY 1
+                    """,
+                    (EVENT_TRIGGERS_SETTING,),
+                ).fetchall()
         return LockdownState(
             database=database,
             event_trigger_rows=list(event_trigger_rows),
@@ -681,6 +754,9 @@ class PostgresLockdownVerifier:
             role_membership_rows=list(role_membership_rows),
             createrole_rows=list(createrole_rows),
             database_owner_rows=list(database_owner_rows),
+            event_triggers_setting=event_triggers_setting,
+            event_triggers_default_rows=list(event_triggers_default_rows),
+            event_triggers_grant_rows=list(event_triggers_grant_rows),
         )
 
 
@@ -731,6 +807,90 @@ def _guard_state_findings(
             ),
         )
     ]
+
+
+def _event_triggers_setting_findings(state: LockdownState) -> list[LockdownFinding]:
+    """Flag every way event_triggers is, or could be, off in this database.
+
+    Turning it off changes nothing about the guards themselves, so without
+    these checks they look healthy while two of the three never fire.
+    """
+
+    if state.event_triggers_setting is None:
+        return []
+    consequence = (
+        "neither the DDL guard nor the sql_drop guard fires, and a table owner "
+        "can disable the table guards"
+    )
+    findings: list[LockdownFinding] = []
+    off_rows = [row for row in state.event_triggers_default_rows if not row["enabled"]]
+    for row in off_rows:
+        role = row["role"]
+        who = f"role {role!r}" if role is not None else "all roles"
+        where = "in this database" if row["this_database_only"] else "in every database"
+        findings.append(
+            LockdownFinding(
+                severity="critical",
+                kind="event_triggers_off",
+                detail=(
+                    f"event_triggers is off by default for {who} {where}. In "
+                    f"those sessions {consequence}. Reset it with ALTER ROLE or "
+                    "ALTER DATABASE ... RESET event_triggers"
+                ),
+                role=role,
+            )
+        )
+    source = state.event_triggers_setting["source"]
+    if state.event_triggers_setting["setting"] != "on":
+        # A stored default is already reported above, with the role it names.
+        if not (off_rows and source in _STORED_SETTING_SOURCES):
+            findings.append(
+                LockdownFinding(
+                    severity="critical",
+                    kind="event_triggers_off",
+                    detail=(
+                        f"event_triggers is off (source: {source}). In sessions "
+                        f"with this value {consequence}. Turn it on where it "
+                        "was set"
+                    ),
+                )
+            )
+    elif source not in _SHARED_SETTING_SOURCES and not any(
+        row["role"] is None for row in state.event_triggers_default_rows
+    ):
+        findings.append(
+            LockdownFinding(
+                severity="critical",
+                kind="event_triggers_unconfirmed",
+                detail=(
+                    "the verifier's own session has event_triggers turned on "
+                    f"just for itself (source: {source}), which hides the value "
+                    "other roles get; remove that so the verifier can check it"
+                ),
+            )
+        )
+    for row in state.event_triggers_grant_rows:
+        grantee = row["grantee"]
+        who = (
+            "every role"
+            if grantee == "PUBLIC"
+            else f"role {grantee!r}, and any role that is a member of it,"
+        )
+        privileges = ", ".join(sorted(row["privileges"]))
+        findings.append(
+            LockdownFinding(
+                severity="critical",
+                kind="event_triggers_grant",
+                detail=(
+                    f"{who} can turn event_triggers off, because of a grant of "
+                    f"{privileges} on that parameter. In a session where it is "
+                    f"off {consequence}. Revoke the grant with REVOKE "
+                    f"{privileges} ON PARAMETER event_triggers"
+                ),
+                role=grantee,
+            )
+        )
+    return findings
 
 
 def _evaluate_guard_functions(
@@ -990,6 +1150,8 @@ def _evaluate_state(
                     ),
                 )
             )
+
+    findings.extend(_event_triggers_setting_findings(state))
 
     tables_by_key: dict[tuple[str, str], dict[str, Any]] = {
         (row["schema_name"], row["table_name"]): row for row in state.table_rows

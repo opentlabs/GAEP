@@ -1,4 +1,4 @@
-"""Live PostgreSQL 16 lockdown guard and verifier tests.
+"""Live PostgreSQL lockdown guard and verifier tests.
 
 Skipped unless ``GAEP_TEST_POSTGRES_ADMIN_DSN`` points to a superuser DSN.
 Creates a throwaway database and uniquely named roles per module run, and
@@ -1392,3 +1392,209 @@ def test_live_operator_cascade_cannot_strip_protected_table_objects(
             conn.execute("DROP FUNCTION IF EXISTS public.op_unused(int, int)")
             conn.execute("DROP FUNCTION IF EXISTS public.customers_audit()")
             conn.execute(f"REVOKE CREATE ON SCHEMA public FROM {actor}")
+
+
+def _event_triggers_findings(tmp_path: Path, env: LivePostgresEnv, **changes):
+    settings = replace(_live_settings(tmp_path, env), **changes)
+    report = PostgresLockdownVerifier(settings).verify()
+    found = [f for f in report.findings if f.kind.startswith("event_triggers")]
+    assert all(f.severity == "critical" for f in found)
+    assert report.status == (STATUS_DRIFTED if found else STATUS_LOCKED_DOWN)
+    return [(f.kind, f.role) for f in found]
+
+
+@pytest.fixture
+def actor_owns_customers(pg_env: LivePostgresEnv) -> LivePostgresEnv:
+    """The guards are all that stops this owner from dropping its table."""
+
+    with psycopg.connect(pg_env.admin_dsn, autocommit=True) as conn:
+        _drop_event_triggers(conn)
+        conn.execute(
+            "ALTER TABLE public.customers "
+            f"OWNER TO {_quote_ident(pg_env.actor_role)}"
+        )
+    install_lockdown(
+        pg_env.admin_dsn,
+        render_lockdown_sql(
+            [("public", "customers")], allowed_roles=(pg_env.proxy_role,)
+        ),
+    )
+    return pg_env
+
+
+def _drop_customers_and_roll_back(dsn: str, *before: str) -> None:
+    with psycopg.connect(dsn) as conn:
+        for statement in before:
+            conn.execute(statement)
+        conn.execute("DROP TABLE public.customers")
+        conn.rollback()
+
+
+def test_live_verifier_reports_every_way_event_triggers_can_be_off(
+    actor_owns_customers: LivePostgresEnv, tmp_path: Path
+) -> None:
+    """PostgreSQL 17 added a setting that turns every event trigger off.
+
+    Each case also shows that the setting really gets past the guards, so the
+    verifier's finding is about a table that can be dropped.
+    """
+
+    env = actor_owns_customers
+    actor = _quote_ident(env.actor_role)
+    verifier = _quote_ident(env.verify_role)
+    database = _quote_ident(env.database)
+    turn_off = "SET event_triggers = off"
+
+    assert _event_triggers_findings(tmp_path, env) == []
+    with pytest.raises(psycopg.errors.InsufficientPrivilege, match="GAEP lockdown"):
+        _drop_customers_and_roll_back(env.actor_dsn)
+
+    if _server_version_num(env.admin_dsn) < 170000:
+        with pytest.raises(psycopg.errors.UndefinedObject):
+            _drop_customers_and_roll_back(env.admin_dsn, turn_off)
+        return
+
+    with pytest.raises(psycopg.errors.InsufficientPrivilege, match="event_triggers"):
+        _drop_customers_and_roll_back(env.actor_dsn, turn_off)
+
+    off = "event_triggers_off"
+    grant = "event_triggers_grant"
+    for change, undo, expected, before in (
+        (
+            f"GRANT SET ON PARAMETER event_triggers TO {actor}",
+            f"REVOKE SET ON PARAMETER event_triggers FROM {actor}",
+            [(grant, env.actor_role)],
+            (turn_off,),
+        ),
+        (
+            "GRANT SET ON PARAMETER event_triggers TO PUBLIC",
+            "REVOKE SET ON PARAMETER event_triggers FROM PUBLIC",
+            [(grant, "PUBLIC")],
+            (turn_off,),
+        ),
+        (
+            f"ALTER ROLE {actor} SET event_triggers = off",
+            f"ALTER ROLE {actor} RESET event_triggers",
+            [(off, env.actor_role)],
+            (),
+        ),
+        (
+            # PostgreSQL keeps the text it was given, and "F" means off too.
+            f"ALTER ROLE {actor} IN DATABASE {database} SET event_triggers = 'F'",
+            f"ALTER ROLE {actor} IN DATABASE {database} RESET event_triggers",
+            [(off, env.actor_role)],
+            (),
+        ),
+        (
+            f"ALTER DATABASE {database} SET event_triggers = off",
+            f"ALTER DATABASE {database} RESET event_triggers",
+            [(off, None)],
+            (),
+        ),
+    ):
+        with psycopg.connect(env.admin_dsn, autocommit=True) as conn:
+            conn.execute(change)
+        try:
+            assert _event_triggers_findings(tmp_path, env) == expected, change
+            _drop_customers_and_roll_back(env.actor_dsn, *before)
+        finally:
+            with psycopg.connect(env.admin_dsn, autocommit=True) as conn:
+                conn.execute(undo)
+
+    # A value set for the server reaches the verifier like any other session.
+    # A connection option stands in for the configuration file here, because
+    # changing that would affect everything else on the scratch server.
+    assert _event_triggers_findings(
+        tmp_path,
+        env,
+        postgres_lockdown_dsn=make_conninfo(
+            env.admin_dsn, options="-c event_triggers=off"
+        ),
+    ) == [(off, None)]
+
+    # A more specific default wins, as it does in PostgreSQL.
+    try:
+        with psycopg.connect(env.admin_dsn, autocommit=True) as conn:
+            conn.execute(f"ALTER ROLE {actor} SET event_triggers = off")
+            conn.execute(
+                f"ALTER ROLE {actor} IN DATABASE {database} SET event_triggers = on"
+            )
+        assert _event_triggers_findings(tmp_path, env) == []
+        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="GAEP lockdown"):
+            _drop_customers_and_roll_back(env.actor_dsn)
+
+        # With the setting on for the verifier's role alone, its session cannot
+        # show what the server gives other roles.
+        with psycopg.connect(env.admin_dsn, autocommit=True) as conn:
+            conn.execute(f"ALTER ROLE {verifier} SET event_triggers = on")
+        assert _event_triggers_findings(tmp_path, env) == [
+            ("event_triggers_unconfirmed", None)
+        ]
+    finally:
+        with psycopg.connect(env.admin_dsn, autocommit=True) as conn:
+            conn.execute(f"ALTER ROLE {verifier} RESET event_triggers")
+            conn.execute(f"ALTER ROLE {actor} RESET event_triggers")
+            conn.execute(
+                f"ALTER ROLE {actor} IN DATABASE {database} RESET event_triggers"
+            )
+
+
+def test_live_no_other_setting_gets_past_the_guards(
+    actor_owns_customers: LivePostgresEnv,
+) -> None:
+    """Try every on/off and multiple-choice setting against the guards.
+
+    A new PostgreSQL version can add a setting that skips triggers, as
+    PostgreSQL 17 did with event_triggers. This fails when one appears.
+    """
+
+    env = actor_owns_customers
+    actor = _quote_ident(env.actor_role)
+    got_past: set[tuple[str, str]] = set()
+    tried = 0
+    with psycopg.connect(env.admin_dsn) as conn:
+        choices = conn.execute(
+            """
+            SELECT name, value
+            FROM pg_settings
+            CROSS JOIN LATERAL unnest(
+                CASE vartype WHEN 'bool' THEN ARRAY['on', 'off'] ELSE enumvals END
+            ) AS value
+            WHERE vartype IN ('bool', 'enum')
+              AND context IN ('user', 'superuser')
+              -- This one ends the session at the first refusal.
+              AND name <> 'exit_on_error'
+            ORDER BY name, value
+            """
+        ).fetchall()
+        conn.rollback()
+        for name, value in choices:
+            for attack in (
+                "DROP TABLE public.customers",
+                "ALTER TABLE public.customers DISABLE TRIGGER ALL",
+                "DELETE FROM public.customers",
+            ):
+                try:
+                    # Set it as the superuser, then attack as the table owner.
+                    conn.execute(
+                        "SELECT pg_catalog.set_config(%s, %s, true)", (name, value)
+                    )
+                except psycopg.Error:
+                    conn.rollback()
+                    break
+                try:
+                    conn.execute(f"SET LOCAL SESSION AUTHORIZATION {actor}")
+                    conn.execute(attack)
+                    got_past.add((name, value))
+                except psycopg.Error:
+                    pass
+                conn.rollback()
+            else:
+                tried += 1
+    assert tried > 100
+    expected = (
+        {("event_triggers", "off")}
+        if _server_version_num(env.admin_dsn) >= 170000
+        else set()
+    )
+    assert got_past == expected

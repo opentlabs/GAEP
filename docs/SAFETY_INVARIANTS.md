@@ -124,6 +124,17 @@ place:
   optional. The verifier flags any guard that is not `ENABLE ALWAYS` (state `A`)
   as `critical` `*_replica_bypassable` drift, distinct from a fully disabled
   guard.
+- On PostgreSQL 17 and later, two of the three guards depend on the
+  `event_triggers` setting. While it is off in a session, no event trigger
+  fires there, not even an `ENABLE ALWAYS` one, so the DDL guard and the
+  `sql_drop` guard do nothing and a table owner can drop its table or disable
+  the table guard. It is on by default, and only a superuser or a role granted
+  `SET` on it can change it. The verifier reports as `critical`: the setting
+  being off for the server, a stored default that turns it off for this
+  database or any role (`ALTER DATABASE ... SET`, `ALTER ROLE ... SET`), and a
+  grant of `SET` or `ALTER SYSTEM` on it to any role that is not a superuser,
+  including `PUBLIC`. The statement proxy refuses to run anything as a writer
+  role for which the setting is off or that could turn it off.
 - `GET /audit/postgres-lockdown` (or `gaep verify-lockdown`;
   `python gaep_cli.py verify-lockdown` from a clone) connects with an ordinary
   login role and compares the live database against the expected lockdown
@@ -146,14 +157,18 @@ place:
   superuser-level access.
 - Drift (missing, disabled, replica-bypassable, or tampered guard definitions,
   allowlisted role memberships, a trusted writer role, an ungoverned database
-  owner, a superuser-equivalent role, or wrong-database catalog coverage) is a
+  owner, a superuser-equivalent role, an `event_triggers` setting that is off
+  or that a role may turn off, or wrong-database catalog coverage) is a
   `critical` ledger event; `GAEP_POSTGRES_LOCKDOWN_SCAN_INTERVAL_SECONDS`
   re-verifies on a schedule.
 - Superusers remain the residual trust root. A superuser can still drop or
   replace the guards; every such persistent tamper (disabling or dropping an
   event trigger, altering a function body or `search_path`, weakening a
   trigger's enable state via `ALTER TABLE`) is either blocked by the DDL guard
-  or shows up as drift on the next scan. A superuser can also switch its
+  or shows up as drift on the next scan. On PostgreSQL 17 and later a superuser
+  can also turn `event_triggers` off for its own session and then drop a
+  protected table. The missing table shows up as drift, but the setting itself
+  leaves nothing to find. A superuser can also switch its
   session to an allowlisted role (`SET SESSION AUTHORIZATION gaep_proxy`,
   which only a superuser may run) and set `gaep.allow_destructive` inside one
   transaction. The guards permit that, as they would for the proxy, and it

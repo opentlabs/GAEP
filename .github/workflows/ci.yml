@@ -74,12 +74,21 @@ jobs:
   live-postgres:
     # Runs the attack and verifier tests against a real PostgreSQL server. They
     # skip themselves when GAEP_TEST_POSTGRES_ADMIN_DSN is unset, so this job
-    # also fails if any of them is skipped.
+    # also fails if any of them is skipped. Every version is tested because a
+    # new one can add a way past the guards: PostgreSQL 17 added a setting that
+    # turns all event triggers off.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version:
+          - "16"
+          - "17"
+          - "18"
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres-version }}
         env:
           POSTGRES_PASSWORD: postgres
         ports:

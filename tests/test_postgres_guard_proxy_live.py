@@ -307,6 +307,42 @@ def test_writer_that_can_read_or_write_server_files_is_refused(cluster) -> None:
     assert _customer_count(cluster) == 2
 
 
+def test_writer_without_working_event_triggers_is_refused(cluster) -> None:
+    # The proxy runs statements nobody reviewed as the writer because the
+    # guards refuse it. PostgreSQL 17 added a setting that turns two of the
+    # three guards off.
+    writer = sql.Identifier(cluster["writer_role"])
+    insert = ["INSERT INTO public.customers (id, email) VALUES (92, 'umbrella@example.com')"]
+    with psycopg.connect(cluster["admin_dsn"], autocommit=True) as admin:
+        has_setting = admin.info.server_version >= 170000
+        for change, undo in (
+            (
+                "ALTER ROLE {} SET event_triggers = off",
+                "ALTER ROLE {} RESET event_triggers",
+            ),
+            (
+                "GRANT SET ON PARAMETER event_triggers TO {}",
+                "REVOKE SET ON PARAMETER event_triggers FROM {}",
+            ),
+        ):
+            if not has_setting:
+                with pytest.raises(psycopg.Error):
+                    admin.execute(sql.SQL(change).format(writer))
+                continue
+            admin.execute(sql.SQL(change).format(writer))
+            try:
+                with pytest.raises(ExecutionError) as excinfo:
+                    _executor(cluster)(insert)
+                assert "event_triggers" in excinfo.value.message
+                assert excinfo.value.__cause__ is None
+            finally:
+                admin.execute(sql.SQL(undo).format(writer))
+    assert _customer_count(cluster) == 2
+    # With the setting as PostgreSQL ships it, the same statement runs.
+    _executor(cluster)(insert)
+    assert _customer_count(cluster) == 3
+
+
 def test_trigger_privilege_cannot_plant_code_on_a_protected_table(cluster) -> None:
     with psycopg.connect(cluster["actor_dsn"], autocommit=True) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege) as trigger_exc:

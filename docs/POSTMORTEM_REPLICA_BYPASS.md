@@ -172,6 +172,39 @@ says so in `docs/SAFETY_INVARIANTS.md`:
 The child table case now shows up as a verifier warning. The rest are written
 down rather than left as unknowns.
 
+## Update, December 2026: PostgreSQL 17 added another switch
+
+The same kind of hole came back with a newer PostgreSQL. Version 17 added a
+setting called `event_triggers`. While it is off, no event trigger fires, and
+`ENABLE ALWAYS` makes no difference:
+
+```
+$ psql -c "SET event_triggers=off; DROP TABLE customers;"
+SET
+DROP TABLE
+```
+
+The rules are the same as for replica mode. Only a superuser can change the
+setting by default, but `GRANT SET ON PARAMETER` can give it to an ordinary
+role, and `ALTER ROLE` or `ALTER DATABASE` can turn it off for every new
+session. In GAEP 0.1.1 the verifier did not look at it and reported
+`locked_down` in all of those cases.
+
+It was missed because the live tests ran only on PostgreSQL 16, where the
+setting does not exist. Version 0.1.2 changes three things:
+
+- The verifier reports as critical a database or role where the setting is off,
+  and any role that has been granted it. The statement proxy refuses a writer
+  role in either position.
+- The live tests run on PostgreSQL 16, 17 and 18.
+- One of those tests tries every on/off and multiple-choice setting the server
+  has against the guards, so a future version that adds another switch like
+  this one fails the test.
+
+A superuser can still turn the setting off for its own session. No trigger can
+prevent that, and it remains one more reason to keep superuser credentials away
+from agents.
+
 ## The part worth generalizing
 
 I found the first hole by reasoning about trigger semantics. I found the second,

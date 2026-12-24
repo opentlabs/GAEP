@@ -16,6 +16,7 @@ from gaep.app.models.safety import ExecutionLease, LeaseStatus, Retryability
 from gaep.app.services.postgres_catalog import PostgresCatalogDiscovery
 from gaep.app.services.postgres_lockdown import (
     DESTRUCTIVE_INTENT_SETTING,
+    EVENT_TRIGGERS_SETTING,
     SUPERUSER_EQUIVALENT_ROLES,
 )
 from gaep.app.services.postgres_sql import (
@@ -359,6 +360,22 @@ _WRITER_ROLE_CHECK_SQL = (
     "WHERE r.rolname OPERATOR(pg_catalog.=) session_user"
 )
 
+# The writer is safe because the guards refuse it, so the guards have to fire
+# in its session. PostgreSQL 17 added event_triggers, which turns the two event
+# trigger guards off; the value is NULL on older versions.
+_WRITER_EVENT_TRIGGERS_SQL = (
+    f"SELECT pg_catalog.current_setting('{EVENT_TRIGGERS_SETTING}', true)"
+)
+# SQL inside a statement could turn the setting off if the writer, or a role it
+# is a member of, was granted the parameter.
+_WRITER_EVENT_TRIGGERS_GRANT_SQL = (
+    "SELECT EXISTS ("
+    "SELECT 1 FROM pg_catalog.pg_roles a "
+    "WHERE pg_catalog.pg_has_role(session_user, a.oid, 'MEMBER') "
+    "AND pg_catalog.has_parameter_privilege("
+    f"a.oid, '{EVENT_TRIGGERS_SETTING}', 'SET, ALTER SYSTEM'))"
+)
+
 
 class PsycopgStatementExecutor:
     """Execute already-approved statements through PostgreSQL.
@@ -485,6 +502,20 @@ class PsycopgStatementExecutor:
                 "not a member of an allowlisted execution role and not a member "
                 "of a superuser role or of a role that can gain superuser-level "
                 "access",
+                retryable=False,
+                details={"transaction_mode": transaction_mode},
+            )
+        event_triggers = connection.execute(_WRITER_EVENT_TRIGGERS_SQL).fetchone()
+        if event_triggers is None or event_triggers[0] is None:
+            return
+        if (
+            event_triggers[0] != "on"
+            or connection.execute(_WRITER_EVENT_TRIGGERS_GRANT_SQL).fetchone()[0]
+        ):
+            raise ExecutionError(
+                "postgres proxy writer DSN must use a role that has the "
+                "event_triggers setting on and cannot turn it off, because the "
+                "lockdown guards depend on it",
                 retryable=False,
                 details={"transaction_mode": transaction_mode},
             )

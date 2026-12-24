@@ -259,7 +259,9 @@ DSN the proxy refuses non-destructive writes. The proxy service also reads
 use a writer role that is a superuser or a member of one of those roles, of a
 superuser role, or of `pg_execute_server_program`, `pg_read_server_files` or
 `pg_write_server_files` (roles that PostgreSQL documents as able to gain
-superuser-level access).
+superuser-level access). On PostgreSQL 17 and later it also refuses a writer
+role that has the `event_triggers` setting off or may change it, because the
+lockdown guards depend on that setting.
 Use `GAEP_POSTGRES_PROXY_TOKEN` for the control-plane-to-proxy call and a
 separate discovery-only `GAEP_POSTGRES_DISCOVERY_DSN` for live catalog reads.
 The proxy service refuses to start when `GAEP_POSTGRES_PROXY_DSN` is set without

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-24
+
+### Security
+- The lockdown verifier checks the `event_triggers` setting that PostgreSQL 17 added. While it is off, no event trigger fires, so two of the three guards do nothing and the owner of a protected table can drop it. Only a superuser can change the setting unless an operator grants it to another role. In 0.1.1 the verifier reported `locked_down` even when the setting was off for a database or a role, or when an ordinary role had been granted it. It now reports each of these as critical drift. PostgreSQL 16 and earlier do not have the setting and are not affected.
+- The PostgreSQL proxy refuses a writer role for which `event_triggers` is off or that could turn it off. In 0.1.1 a statement that ran without review could have used it to get past the guards.
+
+### Changed
+- The live PostgreSQL tests run against versions 16, 17 and 18, and one of them tries every on/off and multiple-choice server setting against the guards. In 0.1.1 they ran against version 16 only.
+
+### Upgrading
+- The guards themselves have not changed, so there is no need to install them again. On PostgreSQL 17 or later, run `gaep verify-lockdown` after you upgrade. If it reports `event_triggers`, the message says what to reset or revoke.
+
 ## [0.1.1] - 2026-12-24
 
 ### Security

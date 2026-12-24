@@ -52,9 +52,9 @@ logs in as that role only for statements it classifies as destructive; it runs
 everything else, including statements that auto-execute, as a writer role the
 guards refuse. A lockdown verifier re-proves that the guards are in place, on
 demand or on a schedule. A PostgreSQL superuser remains the trust root: it can
-switch its session to the proxy role or remove the guards, so superuser and
-proxy credentials must stay out of agent runtimes and application
-configuration, and the verifier reports every login-capable superuser as
+switch its session to the proxy role, turn event triggers off or remove the
+guards, so superuser and proxy credentials must stay out of agent runtimes and
+application configuration, and the verifier reports every login-capable superuser as
 residual risk. The
 [safety invariants](https://github.com/opentlabs/GAEP/blob/main/docs/SAFETY_INVARIANTS.md)
 list this and the other known limits.
@@ -438,7 +438,12 @@ triggers cannot see), every member of the proxy role whatever its grant options
 (a member that can `SET ROLE` to it can change its password, since a role may
 change its own, and `ADMIN OPTION` anywhere along the way lets a member grant
 itself that), and every login role that is a member of a superuser role or of a
-predefined role that can gain superuser-level access. `GET /audit/postgres-lockdown`
+predefined role that can gain superuser-level access. PostgreSQL 17 added a
+setting, `event_triggers`, that turns every event trigger off, and with it two
+of the three guards. Only a superuser or a role granted that setting can change
+it. The verifier reports as critical a database or role where it is off, and any
+role that has been granted it. The guards and the verifier are tested against
+PostgreSQL 16, 17 and 18. `GET /audit/postgres-lockdown`
 returns the verification report; set
 `GAEP_POSTGRES_LOCKDOWN_SCAN_INTERVAL_SECONDS` to re-verify on a schedule and
 write drift to the ledger. Details and residual limits are documented in

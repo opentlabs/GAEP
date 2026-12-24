@@ -312,6 +312,9 @@ def test_psycopg_executor_issues_expected_statements_for_each_mode() -> None:
 
     # (is_superuser, is_member_of_an_allowlisted_role) for the writer session.
     writer_check_row: list[tuple[bool, bool]] = [(False, False)]
+    # The writer session's event_triggers value (None before PostgreSQL 17) and
+    # whether the writer may change it.
+    event_triggers: dict[str, str | bool | None] = {"value": None, "granted": False}
 
     class FakeConnection:
         def __init__(self, events: list[tuple[str, str | None]]) -> None:
@@ -327,6 +330,12 @@ def test_psycopg_executor_issues_expected_statements_for_each_mode() -> None:
             return FakeTransaction(self._events)
 
         def execute(self, sql: str, params: tuple | None = None) -> FakeCursor:
+            if "current_setting('event_triggers', true)" in sql:
+                return FakeCursor((event_triggers["value"],))
+            if "has_parameter_privilege" in sql:
+                # The function does not exist before PostgreSQL 15.
+                assert event_triggers["value"] is not None
+                return FakeCursor((event_triggers["granted"],))
             if "pg_has_role" in sql:
                 assert params == (
                     ["gaep_proxy"],
@@ -414,6 +423,30 @@ def test_psycopg_executor_issues_expected_statements_for_each_mode() -> None:
             ("rollback", None),
         ]
     writer_check_row[0] = (False, False)
+
+    # So does a writer for which the event trigger guards are off, or could be
+    # turned off by the statement itself (PostgreSQL 17 and later).
+    for value, granted in (("off", False), ("on", True)):
+        event_triggers.update(value=value, granted=granted)
+        for statement in (
+            "INSERT INTO public.customers (id) VALUES (1)",
+            "SELECT count(*) FROM public.customers",
+        ):
+            events.clear()
+            with pytest.raises(ExecutionError) as excinfo:
+                executor([statement])
+            assert "event_triggers" in excinfo.value.message
+            assert excinfo.value.retryable is False
+            assert events == [
+                ("connect", "postgresql://writer"),
+                ("begin", None),
+                ("writer_check", None),
+                ("rollback", None),
+            ]
+    event_triggers.update(value="on", granted=False)
+    assert executor(["INSERT INTO public.customers (id) VALUES (1)"])[
+        "execution_role"
+    ] == "writer"
 
     events.clear()
     with pytest.raises(ExecutionError):

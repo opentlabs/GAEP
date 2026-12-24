@@ -28,8 +28,9 @@
 - Keep PostgreSQL superuser credentials and the proxy role's credentials out of
   agent runtimes, CI paths and application configuration. The in-database
   guards cannot refuse either one: the proxy role is allowlisted, and a
-  superuser can switch its session to it (`SET SESSION AUTHORIZATION`) or
-  remove the guards. The writer role's credentials grant only what the writer
+  superuser can switch its session to it (`SET SESSION AUTHORIZATION`), remove
+  the guards or, on PostgreSQL 17 and later, turn event triggers off for its
+  own session. The writer role's credentials grant only what the writer
   role's own privileges allow, because the guards refuse it outright; keep them
   in the proxy service alongside the proxy role's.
 - Turn on login (`GAEP_AUTH_ENABLED=1`) before an agent uses GAEP, and give the
@@ -59,6 +60,10 @@
   protected database, because the owner, and any role that holds its
   privileges, can `DROP DATABASE`, which event triggers cannot see. The
   verifier reports all of these as critical.
+- On PostgreSQL 17 and later, leave the `event_triggers` setting on and grant
+  `SET` or `ALTER SYSTEM` on it to no role. While it is off, two of the three
+  guards do not fire. The verifier reports either case as critical, and the
+  proxy refuses a writer role it applies to.
 - Require `GAEP_POSTGRES_PROXY_TOKEN` whenever the standalone PostgreSQL proxy
   is configured with `GAEP_POSTGRES_PROXY_DSN`, and require
   `GAEP_ANCHOR_API_TOKEN` on the standalone anchor service when

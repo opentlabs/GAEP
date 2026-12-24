@@ -7,6 +7,8 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from gaep.app.models.safety import ResourceCatalogEntry
 from gaep.app.services.postgres_lockdown import (
     DDL_GUARD_FUNCTION,
@@ -511,6 +513,135 @@ def test_evaluate_state_flags_a_trusted_writer_role() -> None:
             ("critical", "gaep_writer")
         ]
         assert reason in writer_findings[0].detail
+
+
+def _event_triggers_findings(**state) -> list[tuple[str, str, str | None, str]]:
+    findings = _evaluate_state(
+        replace(_healthy_state(), **state), [_sample_protected_entry()], {"gaep_proxy"}
+    )
+    return [(f.kind, f.severity, f.role, f.detail) for f in findings]
+
+
+def test_evaluate_state_accepts_event_triggers_that_are_on() -> None:
+    # None is PostgreSQL 16 and earlier, which have no such setting.
+    assert _event_triggers_findings(event_triggers_setting=None) == []
+    for source in ("default", "configuration file", "command line"):
+        assert (
+            _event_triggers_findings(
+                event_triggers_setting={"setting": "on", "source": source}
+            )
+            == []
+        )
+    # Turned on for every role in this database, which is good practice.
+    assert (
+        _event_triggers_findings(
+            event_triggers_setting={"setting": "on", "source": "database"},
+            event_triggers_default_rows=[
+                {"role": None, "this_database_only": True, "enabled": True}
+            ],
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("source", ["configuration file", "command line", "client"])
+def test_evaluate_state_flags_event_triggers_off_for_the_server(source: str) -> None:
+    [(kind, severity, role, detail)] = _event_triggers_findings(
+        event_triggers_setting={"setting": "off", "source": source}
+    )
+    assert (kind, severity, role) == ("event_triggers_off", "critical", None)
+    assert f"source: {source}" in detail
+
+
+@pytest.mark.parametrize(
+    ("row_role", "this_database_only", "expected"),
+    [
+        ("app_actor", False, "role 'app_actor' in every database"),
+        ("app_actor", True, "role 'app_actor' in this database"),
+        (None, True, "all roles in this database"),
+        (None, False, "all roles in every database"),
+    ],
+)
+def test_evaluate_state_flags_event_triggers_off_by_a_stored_default(
+    row_role: str | None, this_database_only: bool, expected: str
+) -> None:
+    # The verifier's own session has the same value when the default is for all
+    # roles. That is the same problem, so it is reported once.
+    own_session = (
+        {"setting": "on", "source": "default"}
+        if row_role
+        else {
+            "setting": "off",
+            "source": "database" if this_database_only else "global",
+        }
+    )
+    [(kind, severity, role, detail)] = _event_triggers_findings(
+        event_triggers_setting=own_session,
+        event_triggers_default_rows=[
+            {
+                "role": row_role,
+                "this_database_only": this_database_only,
+                "enabled": False,
+            }
+        ],
+    )
+    assert (kind, severity, role) == ("event_triggers_off", "critical", row_role)
+    assert expected in detail
+
+
+def test_evaluate_state_reports_the_server_value_beside_a_role_default() -> None:
+    findings = _event_triggers_findings(
+        event_triggers_setting={"setting": "off", "source": "configuration file"},
+        event_triggers_default_rows=[
+            {"role": "app_actor", "this_database_only": False, "enabled": False}
+        ],
+    )
+    assert [(kind, role) for kind, _, role, _ in findings] == [
+        ("event_triggers_off", "app_actor"),
+        ("event_triggers_off", None),
+    ]
+
+
+@pytest.mark.parametrize("source", ["user", "database user", "client", "a new source"])
+def test_evaluate_state_does_not_trust_a_value_only_the_verifier_has(
+    source: str,
+) -> None:
+    # The verifier's own role has the setting on, so its session cannot show
+    # what other roles get. The server could have it off.
+    own_row = {"role": "gaep_verify", "this_database_only": False, "enabled": True}
+    [(kind, severity, _, detail)] = _event_triggers_findings(
+        event_triggers_setting={"setting": "on", "source": source},
+        event_triggers_default_rows=[own_row],
+    )
+    assert (kind, severity) == ("event_triggers_unconfirmed", "critical")
+    assert source in detail
+    # A default for all roles in the database settles it.
+    assert (
+        _event_triggers_findings(
+            event_triggers_setting={"setting": "on", "source": source},
+            event_triggers_default_rows=[
+                {"role": None, "this_database_only": True, "enabled": True},
+                own_row,
+            ],
+        )
+        == []
+    )
+
+
+def test_evaluate_state_flags_roles_that_can_turn_event_triggers_off() -> None:
+    findings = _event_triggers_findings(
+        event_triggers_setting={"setting": "on", "source": "default"},
+        event_triggers_grant_rows=[
+            {"grantee": "PUBLIC", "privileges": ["SET"]},
+            {"grantee": "app_actor", "privileges": ["SET", "ALTER SYSTEM"]},
+        ],
+    )
+    assert [(kind, severity, role) for kind, severity, role, _ in findings] == [
+        ("event_triggers_grant", "critical", "PUBLIC"),
+        ("event_triggers_grant", "critical", "app_actor"),
+    ]
+    assert findings[0][3].startswith("every role can turn event_triggers off")
+    assert "REVOKE ALTER SYSTEM, SET ON PARAMETER event_triggers" in findings[1][3]
 
 
 def test_evaluate_state_flags_guard_function_anomalies() -> None:
