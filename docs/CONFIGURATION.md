@@ -7,10 +7,14 @@ mandatory (see [Production mode](#production-mode)).
 
 A switch takes `1`, `true`, `yes` or `on`, or `0`, `false`, `no` or `off`. An
 empty value means that the setting is not set. GAEP refuses to start when a value
-is not valid, or when it would ignore a setting:
+is not valid, or when a setting shows that you meant to use a protection that
+is off:
 
-- API tokens, a ledger signing secret or a policy bundle path is set, but the
-  switch that uses it is not;
+- API tokens, a ledger signing secret, or a policy bundle path, manifest path or
+  signing secret is set, but the switch that uses it is not;
+- a token for the ledger anchor or the PostgreSQL proxy is set, but its URL is
+  not;
+- a background scan interval is set, but no database to scan is;
 - a policy URL is set that the chosen policy provider does not use.
 
 Commands run from the root of a clone, as in the README quickstart. If you
@@ -33,7 +37,7 @@ instead of `./.venv/bin/uvicorn` and `./.venv/bin/python gaep_cli.py`.
 
 Keep GAEP's own files outside both allowlists. GAEP refuses to change its
 database, local anchor log, resource and backup catalogs, policy bundle and
-installed code even inside an allowed folder, but it cannot recognize files that
+installed code even inside an allowed folder, also through a link, but it cannot recognize files that
 belong to another service, such as the log of a separate anchor service.
 
 ## Production mode
@@ -42,19 +46,24 @@ belong to another service, such as the log of a separate anchor service.
 GAEP_ENV=production ./.venv/bin/uvicorn gaep.app.main:app
 ```
 
-With `GAEP_ENV` set to `production` (or `prod`, `prd` or `live`), GAEP refuses to
-start unless the safety controls are actually configured: authentication enabled with real tokens, a signed
-policy bundle, ledger signing, ledger anchoring, positive proposal/execution
-rate limits, and SSO/WebAuthn-strength production approvals. When break-glass
-is enabled, it also requires SSO/WebAuthn-strength break-glass approvals and a
-quorum of at least three reviewers. An allowlist that names the root of the
-disk (`/`) is refused, because it allows everything. A PostgreSQL catalog needs
-`GAEP_POSTGRES_PROXY_URL`, because without a proxy GAEP runs no SQL. The review session
-secret, the policy bundle signing secret and the ledger signing secret must each
-be at least 32 characters, must not be the built-in default, and must not
-contain the placeholder text `change-me` or `replace-this` used in these
-examples. Every other environment leaves these opt-in, so local development
-requires no extra configuration; production inverts the default so a
+With `GAEP_ENV` set to `production` (or `prod`, `prd` or `live`), GAEP refuses
+to start unless the safety controls are actually configured (below). Other names
+are `development` (the default), `dev`, `local`, `test`, `testing`, `ci`, `qa`,
+`uat`, `staging`, `stage`, `demo`, `sandbox` and `preview`. GAEP refuses to
+start with any other name, because it may be a misspelt `production`.
+
+Production mode requires these controls: authentication enabled with real
+tokens, a signed policy bundle, ledger signing, ledger anchoring, positive
+proposal/execution rate limits, and SSO/WebAuthn-strength production approvals.
+When break-glass is enabled, it also requires SSO/WebAuthn-strength break-glass
+approvals and a quorum of at least three reviewers. An allowlist that names the
+root of the disk (`/`) is refused, because it allows everything. A PostgreSQL
+catalog needs `GAEP_POSTGRES_PROXY_URL`, because without a proxy GAEP runs no
+SQL. The review session secret, the policy bundle signing secret and the ledger
+signing secret must each be at least 32 characters, must not be the built-in
+default, and must not contain the placeholder text `change-me` or `replace-this`
+used in these examples. Every other environment leaves these opt-in, so local
+development requires no extra configuration; production inverts the default so a
 misconfigured deployment fails at startup instead of running without a boundary.
 
 ## Authentication and reviewer roles

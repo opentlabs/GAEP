@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import Callable
 from ipaddress import ip_address
 from typing import Annotated, Optional
-from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -17,6 +17,7 @@ from gaep.app.models.auth import AuthenticatedActor
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+_HOST_HEADER = re.compile(r"(\[(?P<ipv6>[0-9a-f:.]+)\]|(?P<name>[a-z0-9._-]+))(:[0-9]+)?")
 # Names that no public website can have.
 _PRIVATE_NAME_SUFFIXES = (".localhost", ".local", ".internal", ".test", ".home.arpa")
 
@@ -72,17 +73,17 @@ def website_refusal(request: Request) -> str | None:
     if (
         origin is not None
         and request.method not in {"GET", "HEAD", "OPTIONS"}
-        and urlsplit(origin).netloc.lower() != host.lower()
+        and origin.lower() not in {f"http://{host.lower()}", f"https://{host.lower()}"}
     ):
         return "without login, GAEP refuses changes sent from another website"
     return None
 
 
 def _is_private_host(host: str) -> bool:
-    try:
-        name = urlsplit("//" + host).hostname or ""
-    except ValueError:
+    match = _HOST_HEADER.fullmatch(host.lower())
+    if match is None:
         return False
+    name = match["ipv6"] or match["name"]
     try:
         ip_address(name)
     except ValueError:

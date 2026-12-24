@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import unicodedata
+from collections.abc import Iterable
 from pathlib import Path
 
 import gaep
 from gaep.app.config import Settings
 from gaep.app.errors import ValidationError
 from gaep.app.models.transaction import TransactionEnvelope
+from gaep.app.services.policy_bundle import resolve_manifest_path
 
 
 def resolve_path(path: str | Path) -> Path | None:
@@ -70,8 +72,8 @@ def allowed_target_path(
     return paths.pop()
 
 
-def refuse_own_file(
-    path: Path, settings: Settings, transaction: TransactionEnvelope
+def refuse_own_files(
+    paths: Iterable[Path], settings: Settings, transaction: TransactionEnvelope
 ) -> None:
     """Refuse a change to the files that GAEP itself depends on.
 
@@ -79,10 +81,20 @@ def refuse_own_file(
     An agent that could write them could approve its own work.
     """
 
-    resolved = resolve_path(path)
-    if resolved is None or any(
-        _is_same_or_inside(resolved, own) for own in _own_paths(settings)
-    ):
+    own_paths = _own_paths(settings)
+    own_names = [_comparable_parts(own) for own in own_paths]
+    own_ids = _ids_of_everything_in(own_paths)
+    for path in paths:
+        resolved = resolve_path(path)
+        if resolved is not None:
+            parts = _comparable_parts(resolved)
+            by_name = any(parts[: len(own)] == own for own in own_names)
+            # A hard link or a second mount gives the same file another name.
+            by_id = any(
+                _disk_id(item) in own_ids for item in (resolved, *resolved.parents)
+            )
+            if not by_name and not by_id:
+                continue
         raise ValidationError(
             "GAEP does not change its own database, ledger, catalog, policy or code",
             transaction_id=transaction.transaction_id,
@@ -91,30 +103,42 @@ def refuse_own_file(
 
 
 def _own_paths(settings: Settings) -> list[Path]:
-    database = settings.database_path
+    # SQLite follows a symlink and keeps its other files beside the real database.
+    databases = {settings.database_path, resolve_path(settings.database_path)} - {None}
+    bundle = settings.policy_bundle_path and resolve_path(settings.policy_bundle_path)
     candidates = [
-        database,
-        *(Path(f"{database}{suffix}") for suffix in ("-wal", "-shm", "-journal")),
+        *(
+            Path(f"{database}{suffix}")
+            for database in databases
+            for suffix in ("", "-wal", "-shm", "-journal")
+        ),
         settings.ledger_anchor_path,
         settings.postgres_catalog_path,
         settings.backup_evidence_catalog_path,
-        settings.policy_bundle_path,
-        settings.policy_bundle_manifest_path,
+        bundle,
+        bundle and resolve_manifest_path(bundle, settings.policy_bundle_manifest_path),
         Path(gaep.__file__).parent,
     ]
     resolved = (resolve_path(path) for path in candidates if path is not None)
     return [path for path in resolved if path is not None]
 
 
-def _is_same_or_inside(path: Path, own: Path) -> bool:
+def _comparable_parts(path: Path) -> list[str]:
     # Some disks ignore case and Unicode form, so compare without them.
-    path_parts, own_parts = (
-        [unicodedata.normalize("NFKC", part).casefold() for part in item.parts]
-        for item in (path, own)
-    )
-    if path_parts[: len(own_parts)] == own_parts:
-        return True
+    return [unicodedata.normalize("NFKC", part).casefold() for part in path.parts]
+
+
+def _ids_of_everything_in(paths: list[Path]) -> set[tuple[int, int]]:
+    ids = {_disk_id(path) for path in paths}
+    for path in paths:
+        for folder, folders, files in os.walk(path):
+            ids.update(_disk_id(Path(folder, name)) for name in (*folders, *files))
+    return {item for item in ids if item is not None}
+
+
+def _disk_id(path: Path) -> tuple[int, int] | None:
     try:
-        return os.path.samefile(path, own)
+        status = path.stat()
     except OSError:
-        return False
+        return None
+    return status.st_dev, status.st_ino

@@ -12,6 +12,7 @@ from gaep.app.config import Settings
 from gaep.app.errors import (
     CompensationError,
     ExecutionError,
+    GAEPError,
     SimulationError,
     ValidationError,
 )
@@ -31,7 +32,7 @@ from gaep.app.utils.git import (
     is_repo_clean,
     run_git,
 )
-from gaep.app.utils.paths import allowed_target_path, refuse_own_file
+from gaep.app.utils.paths import allowed_target_path, refuse_own_files
 from gaep.app.utils.sandbox import temporary_clone_path
 
 
@@ -72,8 +73,8 @@ class GitAdapter(Adapter):
                     )
                 )
             impact_metrics = self._collect_impact_metrics(clone_path)
-            for path in self._changed_paths(clone_path):
-                refuse_own_file(repo_path / path, self.settings, transaction)
+            changed = [repo_path / path for path in self._changed_paths(clone_path)]
+            refuse_own_files(changed, self.settings, transaction)
         return SimulationReport(
             transaction_id=transaction.transaction_id,
             simulation_status=SimulationStatus.SUCCESS,
@@ -156,20 +157,10 @@ class GitAdapter(Adapter):
             )
         self._validate_branch_constraints(transaction, repo_path)
         self._ensure_commit_identity(repo_path, transaction.transaction_id)
-        commit_sha = execution.adapter_results[0].get("commit_sha")
-        if not commit_sha:
-            raise CompensationError(
-                message="execution record does not include commit sha",
-                transaction_id=transaction.transaction_id,
-            )
-        try:
-            run_git(repo_path, ["revert", "--no-edit", commit_sha], check=True)
-        except ExecutionError as error:
-            raise CompensationError(
-                message="git revert failed",
-                transaction_id=transaction.transaction_id,
-                details=error.details,
-            ) from error
+        commit_sha = self._executed_commit(transaction, execution)
+        changed = self._paths_changed_by_revert(transaction, repo_path, commit_sha)
+        refuse_own_files(changed, self.settings, transaction)
+        self._git_revert(repo_path, commit_sha, transaction.transaction_id)
         return CompensationRecord(
             transaction_id=transaction.transaction_id,
             compensation_status=CompensationStatus.SUCCESS,
@@ -181,7 +172,62 @@ class GitAdapter(Adapter):
         )
 
     def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
+        repo_path = self._allowed_repo_path(transaction)
+        if repo_path.is_dir():
+            named = [
+                repo_path / path
+                for action in transaction.actions
+                for path in self._paths_named_in_diff(
+                    repo_path, self._extract_diff(action.payload)
+                )
+            ]
+            refuse_own_files(named, self.settings, transaction)
+
+    def check_compensation_allowed(
+        self, transaction: TransactionEnvelope, execution: ExecutionRecord
+    ) -> None:
         self._allowed_repo_path(transaction)
+        try:
+            repo_path = self._transaction_repo_path(transaction)
+            commit_sha = self._executed_commit(transaction, execution)
+            changed = self._paths_changed_by_revert(transaction, repo_path, commit_sha)
+        except GAEPError:
+            return  # The undo fails in the same way, and records why.
+        refuse_own_files(changed, self.settings, transaction)
+
+    @staticmethod
+    def _executed_commit(
+        transaction: TransactionEnvelope, execution: ExecutionRecord
+    ) -> str:
+        commit_sha = execution.adapter_results[0].get("commit_sha")
+        if not commit_sha:
+            raise CompensationError(
+                message="execution record does not include commit sha",
+                transaction_id=transaction.transaction_id,
+            )
+        return str(commit_sha)
+
+    def _paths_changed_by_revert(
+        self, transaction: TransactionEnvelope, repo_path: Path, commit_sha: str
+    ) -> list[Path]:
+        """Return what an undo changes, by trying it in a clone.
+
+        Git follows renames, so these need not be the paths in the diff. An undo
+        that conflicts with a later change fails here, not in the repository.
+        """
+
+        with temporary_clone_path() as tmpdir:
+            clone_path = tmpdir / "repo"
+            self._clone_repo(repo_path, clone_path)
+            self._seed_commit_identity(
+                repo_path, clone_path, transaction.transaction_id
+            )
+            self._git_revert(clone_path, commit_sha, transaction.transaction_id)
+            names = self._git_names(
+                clone_path,
+                ["diff", "--name-only", "--no-renames", "-z", "HEAD~1", "HEAD"],
+            )
+        return [repo_path / name for name in names]
 
     def _allowed_repo_path(self, transaction: TransactionEnvelope) -> Path:
         return allowed_target_path(
@@ -400,6 +446,16 @@ class GitAdapter(Adapter):
                 },
             )
 
+    def _git_revert(self, repo_path: Path, commit_sha: str, transaction_id: str) -> None:
+        try:
+            run_git(repo_path, ["revert", "--no-edit", commit_sha], check=True)
+        except ExecutionError as error:
+            raise CompensationError(
+                message="git revert failed",
+                transaction_id=transaction_id,
+                details=error.details,
+            ) from error
+
     def _git_am(self, repo_path: Path, patch_text: str, transaction_id: str) -> None:
         process = run_git(repo_path, ["am", "--3way"], check=False, input_text=patch_text)
         if process.returncode == 0:
@@ -415,19 +471,51 @@ class GitAdapter(Adapter):
             },
         )
 
-    @staticmethod
-    def _changed_paths(repo_path: Path) -> list[str]:
+    def _changed_paths(self, repo_path: Path) -> list[str]:
         """Return the changed paths as Git names them, not as the diff does."""
 
-        status = subprocess.run(
-            ["git", "status", "--porcelain", "-z", "--no-renames", "-uall"],
-            cwd=str(repo_path),
-            capture_output=True,
-            check=True,
+        entries = self._git_names(
+            repo_path, ["status", "--porcelain", "-z", "--no-renames", "-uall"]
         )
+        return [entry[3:] for entry in entries]
+
+    def _paths_named_in_diff(self, repo_path: Path, diff_text: str) -> list[str]:
+        """Return the paths in a diff as Git reads them, without applying it."""
+
+        # Git lists the new name of a renamed file, and with -R the old one.
+        return [
+            entry.split("\t", 2)[2]
+            for direction in ([], ["-R"])
+            for entry in self._git_names(
+                repo_path, ["apply", "--numstat", "-z", *direction, "-"], diff_text
+            )
+        ]
+
+    @staticmethod
+    def _git_names(
+        repo_path: Path, args: list[str], input_text: str = ""
+    ) -> list[str]:
+        """Return the entries of a git command that separates them with NUL."""
+
+        process = subprocess.run(
+            ["git", *args],
+            cwd=str(repo_path),
+            input=input_text.encode("utf-8"),
+            capture_output=True,
+            check=False,
+        )
+        if process.returncode != 0:
+            raise ExecutionError(
+                message="git command failed",
+                details={
+                    "args": args,
+                    "stderr": process.stderr.decode("utf-8", "replace"),
+                    "returncode": process.returncode,
+                },
+            )
         # A file name need not be valid UTF-8.
-        entries = status.stdout.decode("utf-8", "surrogateescape").split("\0")
-        return [entry[3:] for entry in entries if entry]
+        entries = process.stdout.decode("utf-8", "surrogateescape").split("\0")
+        return [entry for entry in entries if entry]
 
     def _collect_impact_metrics(self, repo_path: Path) -> dict[str, object]:
         run_git(repo_path, ["add", "-N", "."], check=True)

@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from gaep.app.utils.env import env_environment, env_text
+
 
 @dataclass(frozen=True)
 class AnchorServiceSettings:
@@ -21,10 +23,10 @@ class AnchorServiceSettings:
         return cls(
             app_name=os.environ.get("GAEP_ANCHOR_APP_NAME", "GAEP Anchor Service"),
             log_path=Path(
-                os.environ.get("GAEP_ANCHOR_LOG_PATH", "./tmp/gaep-anchor.jsonl")
+                env_text("GAEP_ANCHOR_LOG_PATH") or cls.log_path
             ).expanduser(),
             api_token=_clean_optional_env(os.environ.get("GAEP_ANCHOR_API_TOKEN")),
-            environment=os.environ.get("GAEP_ENV", "development"),
+            environment=env_environment(),
         )
 
 

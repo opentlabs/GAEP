@@ -12,14 +12,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 import gaep
+from gaep.anchor_service.config import AnchorServiceSettings
 from gaep.app.api.review import REVIEW_SESSION_COOKIE, _encode_review_session
 from gaep.app.config import DEFAULT_REVIEW_SESSION_SECRET, Settings, TokenPrincipal
 from gaep.app.errors import ProductionReadinessError
 from gaep.app.main import create_app
 from gaep.app.models.auth import AuthenticatedActor
+from gaep.postgres_proxy_service.config import PostgresProxyServiceSettings
 from tests.helpers import (
     build_filesystem_transaction_payload,
     build_transaction_payload,
+    multi_file_additions_diff,
     unified_diff_for_file,
 )
 
@@ -66,6 +69,8 @@ def test_switches_accept_words_and_refuse_anything_else(name, monkeypatch) -> No
         ("GAEP_AUTH_ENABLED", "GAEP_API_TOKENS", "t|alice|reviewer"),
         ("GAEP_LEDGER_SIGNING_ENABLED", "GAEP_LEDGER_SIGNING_SECRET", "s"),
         ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_PATH", "/x"),
+        ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_MANIFEST_PATH", "/x"),
+        ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_SIGNING_SECRET", "s"),
     ],
 )
 def test_value_without_its_switch_stops_the_server(
@@ -80,6 +85,70 @@ def test_value_without_its_switch_stops_the_server(
     for chosen in ("0", "1"):
         monkeypatch.setenv(switch, chosen)
         assert getattr(Settings.from_env(), FLAGS[switch]) is (chosen == "1")
+
+
+@pytest.mark.parametrize(
+    ("needed", "name", "value"),
+    [
+        ("GAEP_LEDGER_ANCHOR_URL", "GAEP_LEDGER_ANCHOR_TOKEN", "t"),
+        ("GAEP_POSTGRES_PROXY_URL", "GAEP_POSTGRES_PROXY_TOKEN", "t"),
+        (
+            "GAEP_POSTGRES_BYPASS_DETECTION_DSN",
+            "GAEP_POSTGRES_BYPASS_SCAN_INTERVAL_SECONDS",
+            "60",
+        ),
+        (
+            "GAEP_POSTGRES_LOCKDOWN_DSN",
+            "GAEP_POSTGRES_LOCKDOWN_SCAN_INTERVAL_SECONDS",
+            "60",
+        ),
+    ],
+)
+def test_value_without_its_address_stops_the_server(
+    needed, name, value, monkeypatch
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=f"{name} is set but .*{needed}"):
+        Settings.from_env()
+    monkeypatch.setenv(needed, "x")
+    Settings.from_env()
+    if value == "60":
+        monkeypatch.delenv(needed)
+        monkeypatch.setenv("GAEP_POSTGRES_DISCOVERY_DSN", "x")
+        Settings.from_env()
+        monkeypatch.delenv("GAEP_POSTGRES_DISCOVERY_DSN")
+        monkeypatch.setenv(name, "0")
+        Settings.from_env()
+
+
+@pytest.mark.parametrize(
+    "service", [Settings, AnchorServiceSettings, PostgresProxyServiceSettings]
+)
+def test_misspelt_environment_stops_every_service(service, monkeypatch) -> None:
+    for value in ("prodution", "eu-prod", "production-eu"):
+        monkeypatch.setenv("GAEP_ENV", value)
+        with pytest.raises(ValueError, match="GAEP_ENV must be one of"):
+            service.from_env()
+    for value, expected in (("", "development"), (" PROD ", "prod"), ("Dev", "dev")):
+        monkeypatch.setenv("GAEP_ENV", value)
+        assert service.from_env().environment == expected
+
+
+def test_lists_ignore_spaces_and_empty_entries(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("GAEP_REPO_ALLOWLIST", f" {tmp_path} : ")
+    monkeypatch.setenv("GAEP_FILESYSTEM_ALLOWLIST", f"{tmp_path} :{tmp_path}/a")
+    for name in ("GAEP_POSTGRES_ALLOWED_EXECUTION_ROLES", "GAEP_POSTGRES_WRITER_ROLES"):
+        monkeypatch.setenv(name, " , ,")
+    settings = Settings.from_env()
+    assert settings.repo_allowlist == (tmp_path.resolve(),)
+    assert settings.filesystem_allowlist == (
+        tmp_path.resolve(),
+        tmp_path.resolve() / "a",
+    )
+    assert settings.postgres_allowed_execution_roles == ("gaep_proxy",)
+    assert settings.postgres_writer_roles == ("gaep_writer",)
+    monkeypatch.setenv("GAEP_ANCHOR_LOG_PATH", " ")
+    assert AnchorServiceSettings.from_env() == AnchorServiceSettings()
 
 
 @pytest.mark.parametrize(
@@ -230,6 +299,42 @@ def test_files_adapter_refuses_gaeps_own_files(settings, tmp_path) -> None:
     assert list(bundle.iterdir()) == []
 
 
+def test_files_adapter_knows_gaeps_own_files_by_any_name(settings, tmp_path) -> None:
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    bundle = tmp_path / "bundle"
+    _write(bundle / "sub" / "a.rego", "a")
+    (allowed / "hard.rego").hardlink_to(bundle / "sub" / "a.rego")
+    # The bundle can also reach out of its folder through a symlink.
+    (bundle / "b.rego").symlink_to(_write(allowed / "linked.rego", "b"))
+    (bundle / "more").symlink_to(_write(allowed / "folder" / "c.rego", "c").parent)
+    database = tmp_path / "link.db"
+    database.symlink_to(allowed / "real.db")
+    guarded = replace(
+        settings,
+        database_path=database,
+        filesystem_allowlist=(allowed,),
+        policy_bundle_path=bundle,
+    )
+    single = replace(guarded, policy_bundle_path=allowed / "single.rego")
+    for index, (config, name) in enumerate(
+        [
+            *((guarded, name) for name in ("hard.rego", "linked.rego")),
+            *((guarded, name) for name in ("folder/c.rego", "folder/new.rego")),
+            *((guarded, f"real.db{end}") for end in ("", "-wal", "-shm", "-journal")),
+            *((single, name) for name in ("single.rego", "single.rego.manifest.json")),
+        ]
+    ):
+        payload = build_filesystem_transaction_payload(
+            allowed, name, "x", idempotency_key=f"any-{index}"
+        )
+        with TestClient(create_app(config)) as client:
+            response = client.post("/transactions", json=payload)
+        assert "GAEP does not change its own" in response.text, name
+    assert (bundle / "sub" / "a.rego").read_text() == "a"
+    assert (allowed / "linked.rego").read_text() == "b"
+
+
 @pytest.mark.parametrize("quoted", [False, True])
 def test_git_adapter_refuses_gaeps_own_files(quoted, settings, demo_repo) -> None:
     folder = demo_repo / "policy"
@@ -259,6 +364,92 @@ def test_undo_of_a_file_that_gaep_now_owns_is_refused(settings, tmp_path) -> Non
         assert client.post(f"{url}/compensate").status_code == 400
         assert client.get(url).json()["status"] == "executed"
     assert (tmp_path / "catalog.json").exists()
+
+
+def test_git_approval_of_a_file_that_gaep_now_owns_can_be_repeated(
+    settings, demo_repo
+) -> None:
+    _write(demo_repo / "caf\u00e9.json", "{}\n" * 9)
+    _git(demo_repo, "add", ".")
+    _git(demo_repo, "commit", "-q", "-m", "more files")
+    _git(demo_repo, "mv", "caf\u00e9.json", "moved.json")
+    rename = _git(demo_repo, "diff", "--cached", "-M")
+    _git(demo_repo, "reset", "-q", "--hard")
+    assert "rename from" in rename and "caf\u00e9" not in rename
+    diff = multi_file_additions_diff(50) + rename
+    with TestClient(create_app(settings)) as client:
+        waiting = client.post(
+            "/transactions", json=build_transaction_payload(demo_repo, diff)
+        ).json()
+        assert waiting["status"] == "awaiting_approval"
+    url = f"/transactions/{waiting['transaction_id']}"
+    approval = {"approved_by": "alice"}
+    for own in ("moved.json", "caf\u00e9.json"):
+        owns = replace(settings, backup_evidence_catalog_path=demo_repo / own)
+        with TestClient(create_app(owns)) as client:
+            refused = client.post(f"{url}/approve", json=approval)
+            assert "GAEP does not change its own" in refused.text, own
+            assert client.get(url).json()["status"] == "awaiting_approval"
+    with TestClient(create_app(settings)) as client:
+        assert client.post(f"{url}/approve", json=approval).json()["status"] == (
+            "executed"
+        )
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_git_undo_of_a_file_that_gaep_now_owns_can_be_repeated(
+    renamed, settings, demo_repo
+) -> None:
+    before = "".join(f"line {number}\n" for number in range(30))
+    after = before.replace("line 5\n", "line five\n")
+    _write(demo_repo / "a.json", before)
+    _git(demo_repo, "add", ".")
+    _git(demo_repo, "commit", "-q", "-m", "a file")
+    diff = unified_diff_for_file("a.json", before, after)
+    with TestClient(create_app(settings)) as client:
+        done = client.post(
+            "/transactions", json=build_transaction_payload(demo_repo, diff)
+        ).json()
+        assert done["status"] == "executed"
+    own = demo_repo / "a.json"
+    if renamed:
+        # Git applies the undo to the file's new name.
+        own = demo_repo / "catalog.json"
+        _git(demo_repo, "mv", "a.json", "catalog.json")
+        _git(demo_repo, "commit", "-q", "-m", "rename")
+    head = _git(demo_repo, "rev-parse", "HEAD")
+    url = f"/transactions/{done['transaction_id']}"
+    owns = replace(settings, backup_evidence_catalog_path=own)
+    with TestClient(create_app(owns)) as client:
+        refused = client.post(f"{url}/compensate")
+        assert "GAEP does not change its own" in refused.text
+        assert client.get(url).json()["status"] == "executed"
+    assert own.read_text() == after
+    assert _git(demo_repo, "rev-parse", "HEAD") == head
+    with TestClient(create_app(settings)) as client:
+        assert client.post(f"{url}/compensate").json()["status"] == "compensated"
+    assert own.read_text() == before
+
+
+def test_git_undo_that_conflicts_leaves_the_repository_alone(
+    settings, demo_repo
+) -> None:
+    _write(demo_repo / "a", "one\n")
+    _git(demo_repo, "add", ".")
+    _git(demo_repo, "commit", "-q", "-m", "a file")
+    diff = unified_diff_for_file("a", "one\n", "two\n")
+    with TestClient(create_app(settings)) as client:
+        done = client.post(
+            "/transactions", json=build_transaction_payload(demo_repo, diff)
+        ).json()
+        _write(demo_repo / "a", "three\n")
+        _git(demo_repo, "commit", "-q", "-a", "-m", "later change")
+        url = f"/transactions/{done['transaction_id']}"
+        assert "git revert failed" in client.post(f"{url}/compensate").text
+        assert client.get(url).json()["status"] == "compensation_failed"
+    assert _git(demo_repo, "status", "--porcelain") == ""
+    assert not (demo_repo / ".git" / "REVERT_HEAD").exists()
+    assert (demo_repo / "a").read_text() == "three\n"
 
 
 @pytest.mark.parametrize("value", [None, "", ":", "refs/heads/main", "MAIN:other"])
@@ -292,6 +483,8 @@ def test_main_stays_protected(value, tmp_path, monkeypatch) -> None:
         *((name, True) for name in ("host.docker.internal", "app.localhost:8000")),
         *((name, False) for name in ("evil.example", "evil.example:8000")),
         *((name, False) for name in ("127.0.0.1.evil.example", "[evil", "x.local.io")),
+        *((name, False) for name in ("", "evil.example@localhost", "localhost/x")),
+        *((name, False) for name in ("localhost#", "a b", "localhost:x", "[::1]x")),
     ],
 )
 def test_without_login_only_private_names_are_answered(host, accepted, client) -> None:
@@ -305,12 +498,17 @@ def test_without_login_other_websites_cannot_send_changes(client, tmp_path) -> N
     body = json.dumps(payload)
     done = client.post("/transactions", json=payload).json()
     undo = f"/transactions/{done['transaction_id']}/compensate"
-    for origin in ("https://evil.example", "null", "http://testserver:9999"):
+    for origin in (
+        *("https://evil.example", "null", "", "http://", "http://["),
+        *("http://testserver:9999", "ftp://testserver", "http://x@testserver"),
+    ):
         for path in ("/transactions", undo, "/review/x/approve"):
             refused = client.post(path, content=body, headers={"Origin": origin})
             assert refused.status_code == 403, (origin, path, refused.text)
             assert "another website" in refused.json()["message"]
     assert (tmp_path / "a").exists()
+    nameless = {"Host": "", "Origin": "null"}
+    assert client.post(undo, headers=nameless).status_code == 403
     same = client.post(undo, headers={"Origin": "http://testserver"})
     assert same.json()["status"] == "compensated"
 
@@ -334,6 +532,12 @@ def test_starting_without_login_logs_a_warning(settings, caplog) -> None:
     )
     with TestClient(create_app(with_login)):
         assert "without login" not in caplog.text
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout
 
 
 def _write(path: Path, text: str) -> Path:

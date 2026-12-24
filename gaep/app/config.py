@@ -7,7 +7,14 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from gaep.app.utils.env import env_choice, env_flag, env_int, env_seconds, env_text
+from gaep.app.utils.env import (
+    env_choice,
+    env_environment,
+    env_flag,
+    env_int,
+    env_seconds,
+    env_text,
+)
 
 
 @dataclass(frozen=True)
@@ -99,16 +106,6 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         _refuse_values_without_their_switch()
-        allowlist = tuple(
-            Path(part).expanduser().resolve()
-            for part in os.environ.get("GAEP_REPO_ALLOWLIST", "").split(":")
-            if part.strip()
-        )
-        filesystem_allowlist = tuple(
-            Path(part).expanduser().resolve()
-            for part in os.environ.get("GAEP_FILESYSTEM_ALLOWLIST", "").split(":")
-            if part.strip()
-        )
         database_path = Path(env_text("GAEP_DB_PATH") or "gaep.db").expanduser()
         external_policy_url = env_text("GAEP_EXTERNAL_POLICY_URL")
         opa_url = env_text("GAEP_OPA_URL")
@@ -118,10 +115,10 @@ class Settings:
             ALLOWED_AUTH_STRENGTHS,
         )
         return cls(
-            environment=os.environ.get("GAEP_ENV", "development"),
+            environment=env_environment(),
             database_path=database_path,
-            repo_allowlist=allowlist,
-            filesystem_allowlist=filesystem_allowlist,
+            repo_allowlist=_parse_folders("GAEP_REPO_ALLOWLIST"),
+            filesystem_allowlist=_parse_folders("GAEP_FILESYSTEM_ALLOWLIST"),
             protected_branches=_parse_protected_branches(),
             app_name=os.environ.get("GAEP_APP_NAME", "GAEP"),
             policy_version=os.environ.get("GAEP_POLICY_VERSION", "gaep-policy-v0.1"),
@@ -225,11 +222,13 @@ class Settings:
                 or _clean_optional_env(os.environ.get("GAEP_POSTGRES_DISCOVERY_DSN"))
             ),
             postgres_allowed_execution_roles=_parse_csv_tuple(
-                env_text("GAEP_POSTGRES_ALLOWED_EXECUTION_ROLES") or "gaep_proxy"
-            ),
+                os.environ.get("GAEP_POSTGRES_ALLOWED_EXECUTION_ROLES", "")
+            )
+            or ("gaep_proxy",),
             postgres_writer_roles=_parse_csv_tuple(
-                env_text("GAEP_POSTGRES_WRITER_ROLES") or "gaep_writer"
-            ),
+                os.environ.get("GAEP_POSTGRES_WRITER_ROLES", "")
+            )
+            or ("gaep_writer",),
             postgres_bypass_scan_interval_seconds=env_seconds(
                 "GAEP_POSTGRES_BYPASS_SCAN_INTERVAL_SECONDS", 0.0, allow_zero=True
             ),
@@ -275,18 +274,44 @@ class Settings:
 
 
 def _refuse_values_without_their_switch() -> None:
-    """Refuse a setting that does nothing because its switch was never set."""
+    """Refuse a setting that does nothing because the one it needs is not set."""
 
     for switch, name in (
         ("GAEP_AUTH_ENABLED", "GAEP_API_TOKENS"),
         ("GAEP_LEDGER_SIGNING_ENABLED", "GAEP_LEDGER_SIGNING_SECRET"),
         ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_PATH"),
+        ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_MANIFEST_PATH"),
+        ("GAEP_REQUIRE_SIGNED_POLICY_BUNDLE", "GAEP_POLICY_BUNDLE_SIGNING_SECRET"),
     ):
         if env_text(name) and not env_text(switch):
             raise ValueError(
                 f"{name} is set but {switch} is not: set {switch} to 1 to use it, "
                 "or to 0 to leave it off"
             )
+    for url, token in (
+        ("GAEP_LEDGER_ANCHOR_URL", "GAEP_LEDGER_ANCHOR_TOKEN"),
+        ("GAEP_POSTGRES_PROXY_URL", "GAEP_POSTGRES_PROXY_TOKEN"),
+    ):
+        if env_text(token) and not env_text(url):
+            raise ValueError(f"{token} is set but {url} is not")
+    for interval, dsn in (
+        ("GAEP_POSTGRES_BYPASS_SCAN_INTERVAL_SECONDS", "GAEP_POSTGRES_BYPASS_DETECTION_DSN"),
+        ("GAEP_POSTGRES_LOCKDOWN_SCAN_INTERVAL_SECONDS", "GAEP_POSTGRES_LOCKDOWN_DSN"),
+    ):
+        if env_seconds(interval, 0.0, allow_zero=True) and not (
+            env_text(dsn) or env_text("GAEP_POSTGRES_DISCOVERY_DSN")
+        ):
+            raise ValueError(
+                f"{interval} is set but neither {dsn} nor GAEP_POSTGRES_DISCOVERY_DSN is"
+            )
+
+
+def _parse_folders(name: str) -> tuple[Path, ...]:
+    return tuple(
+        Path(part.strip()).expanduser().resolve()
+        for part in os.environ.get(name, "").split(":")
+        if part.strip()
+    )
 
 
 def _parse_protected_branches() -> tuple[str, ...]:

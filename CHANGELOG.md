@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - The `git` and `filesystem` adapters refuse every change until `GAEP_REPO_ALLOWLIST` or `GAEP_FILESYSTEM_ALLOWLIST` names what they may change. In 0.1.0 an unset allowlist meant no limit, so a proposal could write anywhere the server's user could.
 - A target outside the allowlist gets the same answer whatever is there. In 0.1.0 the error showed whether the path existed and where a symlink led.
-- `GAEP_ENV=production` refuses to start when an allowlist names the root of the disk. `prod`, `prd` and `live` now mean production too. In 0.1.0 they skipped the production checks.
+- `GAEP_ENV=production` refuses to start when an allowlist names the root of the disk. `prod`, `prd` and `live` now mean production too, and an unknown name such as `prodution` stops the server. In 0.1.0 they all skipped the production checks.
 - GAEP refuses to start on a setting it cannot read. In 0.1.0 `GAEP_AUTH_ENABLED=true` left login off, because only `1` meant on, and the kill switch, ledger signing, signed policy bundles and ledger verification had the same problem.
-- GAEP refuses to start when it would ignore API tokens, a ledger signing secret, a policy bundle path or a policy URL. In 0.1.0 `GAEP_OPA_URL` without `GAEP_POLICY_PROVIDER` used the built-in policy.
+- GAEP refuses to start when it would ignore API tokens, a ledger signing secret, a policy bundle path, manifest path or signing secret, a policy URL, a token for the ledger anchor or the PostgreSQL proxy, or the interval of a background scan. In 0.1.0 `GAEP_OPA_URL` without `GAEP_POLICY_PROVIDER` used the built-in policy.
 - With login on but `GAEP_REVIEW_SESSION_SECRET` not set, 0.1.0 signed reviewer sessions with a published default, so anyone could forge one. GAEP now uses a random secret instead of a missing, default or example value.
 - GAEP refuses to change its own database, local anchor log, catalogs, policy bundle and code. In 0.1.0 a proposal could overwrite them when they were inside an allowed folder, as they were in the quickstart and in `compose.yaml`. Both now keep them apart.
 - An empty `GAEP_PROTECTED_BRANCHES` protects `main` and `master`, and names match in any letter case. In 0.1.0 an empty value protected nothing, and on a disk that ignores case a checkout of `Main` could be used to write `main`.
@@ -26,9 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A malformed target path is refused with a validation error instead of an internal error, and a missing one is refused instead of meaning the server's current folder.
 - A login token with characters outside ASCII is refused instead of causing an internal error.
 
+- An undo in a Git repository that conflicts with a later change leaves the repository as it was. In 0.1.0 it left an unfinished revert with conflict markers.
+
 ### Upgrading
 - If you use the `git` or `filesystem` adapter, set the matching allowlist before you start 0.1.1, and name the target path in every action. The PostgreSQL adapter does not use these settings.
-- If GAEP stops at startup, the message names the setting to correct.
+- If GAEP stops at startup, the message names the setting to correct. `GAEP_ENV` accepts only the names listed in the [configuration reference](docs/CONFIGURATION.md#production-mode).
 - If you use login without `GAEP_REVIEW_SESSION_SECRET`, reviewers sign in again after each restart until you set it.
 - If you reach GAEP through a public domain name, turn on login.
 

@@ -12,6 +12,11 @@ import os
 
 PRODUCTION_ENVIRONMENTS = frozenset({"prod", "production", "prd", "live"})
 
+OTHER_ENVIRONMENTS = frozenset(
+    {"development", "dev", "local", "test", "testing", "ci", "qa", "uat"}
+    | {"staging", "stage", "demo", "sandbox", "preview"}
+)
+
 _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"0", "false", "no", "off"})
 
@@ -20,6 +25,13 @@ def is_production(environment: str) -> bool:
     """Return whether an environment name means production."""
 
     return environment.strip().lower() in PRODUCTION_ENVIRONMENTS
+
+
+def env_environment() -> str:
+    """Return ``GAEP_ENV``, refusing a name that may be a misspelt "production"."""
+
+    known = PRODUCTION_ENVIRONMENTS | OTHER_ENVIRONMENTS
+    return env_choice("GAEP_ENV", "development", known)
 
 
 def env_text(name: str) -> str | None:

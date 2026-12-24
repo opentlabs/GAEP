@@ -61,7 +61,7 @@ def verify_policy_bundle(
     """Verify that a policy bundle matches its trusted manifest."""
 
     resolved_bundle_path = bundle_path.expanduser().resolve()
-    resolved_manifest_path = _resolve_manifest_path(
+    resolved_manifest_path = resolve_manifest_path(
         resolved_bundle_path,
         manifest_path.expanduser().resolve() if manifest_path else None,
     )
@@ -111,7 +111,7 @@ def create_policy_bundle_manifest(
     """Create a signed manifest payload for a policy bundle."""
 
     resolved_bundle_path = bundle_path.expanduser().resolve()
-    resolved_manifest_path = _resolve_manifest_path(
+    resolved_manifest_path = resolve_manifest_path(
         resolved_bundle_path,
         manifest_path.expanduser().resolve() if manifest_path else None,
     )
@@ -138,7 +138,7 @@ def write_policy_bundle_manifest(
     """Create and write a signed policy bundle manifest."""
 
     resolved_bundle_path = bundle_path.expanduser().resolve()
-    resolved_manifest_path = _resolve_manifest_path(
+    resolved_manifest_path = resolve_manifest_path(
         resolved_bundle_path,
         manifest_path.expanduser().resolve() if manifest_path else None,
     )
@@ -228,7 +228,7 @@ def _bundle_files(bundle_path: Path, manifest_path: Path) -> list[Path]:
     )
 
 
-def _resolve_manifest_path(bundle_path: Path, manifest_path: Path | None) -> Path:
+def resolve_manifest_path(bundle_path: Path, manifest_path: Path | None) -> Path:
     if manifest_path is not None:
         return manifest_path
     if bundle_path.is_dir():

@@ -20,6 +20,13 @@ class Adapter(ABC):
         wrong setting can be corrected and the request repeated.
         """
 
+    def check_compensation_allowed(
+        self, transaction: TransactionEnvelope, execution: ExecutionRecord
+    ) -> None:
+        """Raise if the current settings do not allow the transaction's undo."""
+
+        self.check_target_allowed(transaction)
+
     @abstractmethod
     def simulate_transaction(self, transaction: TransactionEnvelope) -> SimulationReport:
         raise NotImplementedError

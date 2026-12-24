@@ -639,7 +639,7 @@ class TransactionService:
         execution = self._load_required_json(
             "execution_records", transaction_id, ExecutionRecord
         )
-        self.compensation_service.check_target_allowed(transaction)
+        self.compensation_service.check_allowed(transaction, execution)
         previous_status = self._transition(transaction, TransactionStatus.COMPENSATING)
         self._update_transaction(transaction, expected_status=previous_status)
         self._append_ledger(

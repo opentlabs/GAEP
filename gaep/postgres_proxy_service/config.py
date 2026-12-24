@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from gaep.app.utils.env import env_environment
+
 
 @dataclass(frozen=True)
 class PostgresProxyServiceSettings:
@@ -34,7 +36,7 @@ class PostgresProxyServiceSettings:
             ),
             allowed_execution_roles=roles or cls.allowed_execution_roles,
             api_token=_clean_optional_env(os.environ.get("GAEP_POSTGRES_PROXY_TOKEN")),
-            environment=os.environ.get("GAEP_ENV", "development"),
+            environment=env_environment(),
         )
 
 

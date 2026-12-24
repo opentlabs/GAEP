@@ -46,10 +46,11 @@ without GAEP-controlled credentials.
   rejection, break-glass and compensation are reviewer operations that the API
   gates behind the reviewer role, and must not be reachable by a proposer
   credential (`tests/test_mcp_server_contract.py`).
-- A setting that GAEP cannot read, or would ignore, must stop the server. It must
-  never leave a protection off (`tests/test_defaults.py`).
+- GAEP must refuse to start on a setting that it cannot read, and on one that
+  shows a protection was meant to be on while it is off (`tests/test_defaults.py`).
 - GAEP must refuse to change the files its decisions rest on: its database,
-  local anchor log, catalogs, policy bundle and code.
+  local anchor log, catalogs, policy bundle and code. This applies to an undo
+  too, and to every name that leads to one of these files.
 - `GAEP_ENV=production` must refuse startup unless authentication, non-default
   secrets, signed policy bundles, ledger signing, anchoring, and rate limits are
   all configured, and, when break-glass is enabled, SSO or WebAuthn break-glass
