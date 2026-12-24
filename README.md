@@ -147,14 +147,20 @@ python3 scripts/demo_repo_setup.py --path ./tmp/gaep-demo-repo
 ### 3. Start the API server
 
 GAEP changes only the repositories and folders that these two allowlists name.
-Without them it refuses every Git and filesystem change.
+Without them it refuses every Git and filesystem change. Keep GAEP's own files,
+such as its database, outside them.
 
 ```bash
+mkdir -p ./tmp/files
 GAEP_DB_PATH=./tmp/gaep.db \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```
+
+This runs without login, so anyone who can reach the server can approve changes.
+Before you connect an agent, [turn on login](https://github.com/opentlabs/GAEP/blob/main/docs/CONFIGURATION.md#authentication-and-reviewer-roles)
+and give the agent a token with the proposer role only.
 
 ### 4. Prepare an example transaction JSON file
 
@@ -207,7 +213,7 @@ Compensation:
 Filesystem write:
 
 ```bash
-sed "s|__ROOT_PATH__|$(pwd)/tmp|g" \
+sed "s|__ROOT_PATH__|$(pwd)/tmp/files|g" \
   examples/filesystem_write_transaction.json > /tmp/gaep-filesystem.json
 ./.venv/bin/python gaep_cli.py propose /tmp/gaep-filesystem.json
 ```
@@ -246,8 +252,8 @@ Stop the server from step 3 and restart it with the catalog configured:
 
 ```bash
 GAEP_DB_PATH=./tmp/gaep.db \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 GAEP_POSTGRES_CATALOG_PATH=$(pwd)/tmp/postgres_catalog.json \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```
@@ -266,6 +272,11 @@ approval and proxy execution"), `requires_two_person_approval: true` and
 the catalog is more than an hour old, GAEP fails closed instead: the simulation
 reports `catalog_stale` as a blocking evidence gap and the proposal is rejected
 with HTTP 403 (`policy_rejected`).
+
+No database is connected in this example. After the second approval GAEP checks
+the statement again and records the transaction as `executed`, but it runs no
+SQL, and the execution record says so. To run statements, connect the
+[PostgreSQL proxy](https://github.com/opentlabs/GAEP/blob/main/docs/POSTGRES_PROXY.md).
 
 This models a production PostgreSQL destructive statement. The adapter parses
 and classifies the SQL with a PostgreSQL parser, binds approval to statement

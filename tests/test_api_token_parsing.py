@@ -131,6 +131,7 @@ def test_parse_rejects_five_fields_without_leaking_token() -> None:
 
 
 def test_settings_from_env_parses_documented_principals(monkeypatch) -> None:
+    monkeypatch.setenv("GAEP_AUTH_ENABLED", "1")
     monkeypatch.setenv(
         "GAEP_API_TOKENS",
         "proposer-token|agent-bot|proposer|api_token;reviewer-token|alice|reviewer|webauthn",

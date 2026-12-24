@@ -167,7 +167,11 @@ it as governed and the lockdown verifier checks it is not trusted.
 
 When `GAEP_POSTGRES_PROXY_DSN` is set, the proxy service refuses to start unless
 `GAEP_POSTGRES_PROXY_TOKEN` is also configured. In reference mode (when no DSN
-is set), the proxy can start without a token, but it logs a startup warning.
+is set, or the control plane has no `GAEP_POSTGRES_PROXY_URL`), the proxy checks
+the statements but runs no SQL. GAEP still records the transaction as `executed`,
+with a note that no SQL was run. Reference mode is for trying GAEP: it can start
+without a token, but it logs a startup warning, and it is refused when `GAEP_ENV`
+is `production` or when only `GAEP_POSTGRES_PROXY_WRITER_DSN` is set.
 It also logs a warning at startup when `GAEP_POSTGRES_PROXY_DSN` is set without
 `GAEP_POSTGRES_PROXY_WRITER_DSN`.
 Treat `GAEP_POSTGRES_PROXY_TOKEN` as equivalent to control-plane authority:

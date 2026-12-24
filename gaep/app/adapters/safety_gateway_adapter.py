@@ -14,9 +14,9 @@ from gaep.app.models.simulation import (
     SimulationStatus,
 )
 from gaep.app.models.transaction import TransactionEnvelope
+from gaep.app.utils.env import is_production
 
 
-PRODUCTION_ENVIRONMENTS = {"prod", "production"}
 PRIMARY_DATA_RESOURCE_TYPES = {
     "database",
     "datastore",
@@ -191,7 +191,7 @@ class SafetyGatewayAdapter(Adapter):
             operation in DESTRUCTIVE_OPERATIONS
             or requested_operation in DESTRUCTIVE_OPERATIONS
         )
-        production = environment in PRODUCTION_ENVIRONMENTS
+        production = is_production(environment)
         affects_primary_data = destructive and resource_type in PRIMARY_DATA_RESOURCE_TYPES
         affects_backups = destructive and resource_type in BACKUP_RESOURCE_TYPES
         irreversible = destructive or bool(payload.get("irreversible"))

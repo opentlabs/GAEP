@@ -160,6 +160,21 @@ def test_postgres_proxy_service_refuses_dsn_without_token() -> None:
         create_app(settings)
 
 
+@pytest.mark.parametrize(
+    "settings",
+    [
+        PostgresProxyServiceSettings(postgres_writer_dsn="postgresql://x/app"),
+        PostgresProxyServiceSettings(environment="production", api_token="t"),
+        PostgresProxyServiceSettings(environment="prod", api_token="t"),
+    ],
+)
+def test_postgres_proxy_service_refuses_to_start_when_it_would_run_no_sql(
+    settings,
+) -> None:
+    with pytest.raises(RuntimeError, match="runs no SQL"):
+        create_app(settings)
+
+
 def test_postgres_proxy_service_logs_warning_in_reference_mode_without_token(
     caplog,
 ) -> None:

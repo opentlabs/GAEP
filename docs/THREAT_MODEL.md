@@ -32,6 +32,12 @@
   remove the guards. The writer role's credentials grant only what the writer
   role's own privileges allow, because the guards refuse it outright; keep them
   in the proxy service alongside the proxy role's.
+- Turn on login (`GAEP_AUTH_ENABLED=1`) before an agent uses GAEP, and give the
+  agent the proposer role only. Without login, whoever can reach the server can
+  approve changes.
+- Keep GAEP's database, anchor log, catalogs, policy bundle and code outside the
+  folders and repositories that agents may change. GAEP refuses to change the
+  ones it is configured with.
 - Route PostgreSQL destructive execution through the GAEP statement proxy.
 - Alert on protected PostgreSQL access by non-GAEP roles using
   `pg_stat_activity` role/session monitoring.

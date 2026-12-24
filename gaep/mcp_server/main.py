@@ -29,7 +29,6 @@ Configuration (environment):
 
 from __future__ import annotations
 
-import os
 import sys
 from typing import Any
 from urllib.parse import quote
@@ -37,6 +36,7 @@ from urllib.parse import quote
 import httpx
 
 from gaep import __version__
+from gaep.app.utils.env import env_seconds, env_text
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -68,15 +68,15 @@ server = MCPServer(
 
 
 def _base_url() -> str:
-    return os.environ.get("GAEP_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    return (env_text("GAEP_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
 
 
 def _timeout() -> float:
-    return float(os.environ.get("GAEP_MCP_TIMEOUT", "30"))
+    return env_seconds("GAEP_MCP_TIMEOUT", 30.0)
 
 
 def _headers() -> dict[str, str]:
-    token = (os.environ.get("GAEP_API_TOKEN") or "").strip()
+    token = env_text("GAEP_API_TOKEN")
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 

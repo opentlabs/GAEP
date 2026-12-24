@@ -9,8 +9,8 @@ TMP_DIR := tmp
 DEMO_REPO := $(TMP_DIR)/gaep-demo-repo
 RENDERED_EXAMPLES_DIR := $(TMP_DIR)/examples
 GAEP_DB_PATH ?= $(TMP_DIR)/gaep.db
-GAEP_REPO_ALLOWLIST ?= $(CURDIR)/$(TMP_DIR)
-GAEP_FILESYSTEM_ALLOWLIST ?= $(CURDIR)/$(TMP_DIR)
+GAEP_REPO_ALLOWLIST ?= $(CURDIR)/$(DEMO_REPO)
+GAEP_FILESYSTEM_ALLOWLIST ?= $(CURDIR)/$(TMP_DIR)/files
 
 .DEFAULT_GOAL := help
 
@@ -29,7 +29,7 @@ help:
 	@echo "  make install   - create the virtualenv and install GAEP (editable) with dev deps"
 	@echo "  make demo      - create a persistent demo repo at $(DEMO_REPO)"
 	@echo "  make examples  - render example JSON files into $(RENDERED_EXAMPLES_DIR)"
-	@echo "  make dev       - start the API; it may change only $(TMP_DIR)/"
+	@echo "  make dev       - start the API; it may change only $(DEMO_REPO) and $(TMP_DIR)/files"
 	@echo "  make anchor-dev - start the reference HTTP anchor service"
 	@echo "  make test      - run the test suite"
 	@echo "  make schemas   - regenerate checked-in JSON Schemas"
@@ -55,7 +55,7 @@ examples: demo
 		examples/requires_approval_transaction.json > $(RENDERED_EXAMPLES_DIR)/requires_approval_transaction.json
 
 dev: install
-	mkdir -p $(TMP_DIR)
+	mkdir -p $(TMP_DIR)/files
 	GAEP_DB_PATH=$(GAEP_DB_PATH) \
 	GAEP_REPO_ALLOWLIST=$(GAEP_REPO_ALLOWLIST) \
 	GAEP_FILESYSTEM_ALLOWLIST=$(GAEP_FILESYSTEM_ALLOWLIST) \

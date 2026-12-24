@@ -63,8 +63,9 @@ For Claude Code, add to `.mcp.json` in the project, or to your user config:
 }
 ```
 
-`GAEP_API_TOKEN` is optional when the API runs with `GAEP_AUTH_ENABLED=0`. When
-auth is enabled, give the agent a token bound to a **proposer** principal only:
+`GAEP_API_TOKEN` is optional when the API runs with `GAEP_AUTH_ENABLED=0`. Use
+that only to try GAEP: without login, an agent that can call the API directly can
+approve its own proposals. With login on, give the agent a token bound to a **proposer** principal only:
 
 ```bash
 GAEP_AUTH_ENABLED=1 \

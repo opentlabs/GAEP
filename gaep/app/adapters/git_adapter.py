@@ -31,7 +31,7 @@ from gaep.app.utils.git import (
     is_repo_clean,
     run_git,
 )
-from gaep.app.utils.paths import allowed_target_path
+from gaep.app.utils.paths import allowed_target_path, refuse_own_file
 from gaep.app.utils.sandbox import temporary_clone_path
 
 
@@ -72,6 +72,8 @@ class GitAdapter(Adapter):
                     )
                 )
             impact_metrics = self._collect_impact_metrics(clone_path)
+            for path in self._changed_paths(clone_path):
+                refuse_own_file(repo_path / path, self.settings, transaction)
         return SimulationReport(
             transaction_id=transaction.transaction_id,
             simulation_status=SimulationStatus.SUCCESS,
@@ -254,7 +256,9 @@ class GitAdapter(Adapter):
                     },
                 )
         if (
-            branch in self.settings.protected_branches
+            # A case-insensitive disk lets HEAD name the branch in any case.
+            branch.casefold()
+            in {name.casefold() for name in self.settings.protected_branches}
             and not self.settings.allow_protected_branch_writes
         ):
             raise ValidationError(
@@ -410,6 +414,20 @@ class GitAdapter(Adapter):
                 "stderr": process.stderr,
             },
         )
+
+    @staticmethod
+    def _changed_paths(repo_path: Path) -> list[str]:
+        """Return the changed paths as Git names them, not as the diff does."""
+
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "-z", "--no-renames", "-uall"],
+            cwd=str(repo_path),
+            capture_output=True,
+            check=True,
+        )
+        # A file name need not be valid UTF-8.
+        entries = status.stdout.decode("utf-8", "surrogateescape").split("\0")
+        return [entry[3:] for entry in entries if entry]
 
     def _collect_impact_metrics(self, repo_path: Path) -> dict[str, object]:
         run_git(repo_path, ["add", "-N", "."], check=True)

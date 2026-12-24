@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
+from ipaddress import ip_address
 from typing import Annotated, Optional
+from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -15,6 +17,9 @@ from gaep.app.models.auth import AuthenticatedActor
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+# Names that no public website can have.
+_PRIVATE_NAME_SUFFIXES = (".localhost", ".local", ".internal", ".test", ".home.arpa")
+
 
 def _settings_from_request(request: Request) -> Settings:
     return request.app.state.settings
@@ -24,7 +29,7 @@ def authenticate_token(settings: Settings, token: str) -> AuthenticatedActor | N
     """Return the actor associated with a configured API token."""
 
     for principal in settings.api_tokens:
-        if secrets.compare_digest(principal.token, token):
+        if secrets.compare_digest(principal.token.encode(), token.encode()):
             return AuthenticatedActor(
                 actor_id=principal.actor_id,
                 roles=principal.roles,
@@ -50,6 +55,39 @@ def get_authenticated_actor(
     if actor is None:
         raise AuthenticationError("invalid bearer token")
     return actor
+
+
+def website_refusal(request: Request) -> str | None:
+    """Return why a request that needs no login looks like it came from a website.
+
+    With login off, whoever reaches the server can approve changes. A page open
+    in the user's browser can reach it too: it can post to a local address, or
+    point its own domain name at one. A browser gives both away in its headers.
+    """
+
+    host = request.headers.get("host", "")
+    if not _is_private_host(host):
+        return "without login, GAEP answers only to an IP address or a private name"
+    origin = request.headers.get("origin")
+    if (
+        origin is not None
+        and request.method not in {"GET", "HEAD", "OPTIONS"}
+        and urlsplit(origin).netloc.lower() != host.lower()
+    ):
+        return "without login, GAEP refuses changes sent from another website"
+    return None
+
+
+def _is_private_host(host: str) -> bool:
+    try:
+        name = urlsplit("//" + host).hostname or ""
+    except ValueError:
+        return False
+    try:
+        ip_address(name)
+    except ValueError:
+        return "." not in name or name.endswith(_PRIVATE_NAME_SUFFIXES)
+    return True
 
 
 def require_roles(*roles: str) -> Callable[[AuthenticatedActor | None], AuthenticatedActor | None]:

@@ -14,8 +14,8 @@ python3 -m venv .venv
 python3 scripts/demo_repo_setup.py --path ./tmp/gaep-demo-repo
 
 GAEP_DB_PATH=./tmp/gaep.db \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```
 
@@ -31,8 +31,8 @@ Then point GAEP at it:
 ```bash
 GAEP_LEDGER_ANCHOR_URL=http://127.0.0.1:8182/anchor \
 GAEP_DB_PATH=./tmp/gaep.db \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```
 
@@ -53,7 +53,7 @@ mkdir -p tmp
 GAEP_UID=$(id -u) GAEP_GID=$(id -g) docker compose up --build
 ```
 
-The compose file bind-mounts `./tmp` on the host to `/workspace/tmp` inside both `gaep` and `anchor`, so `gaep.db`, `gaep-anchor.jsonl`, and governed local workspaces under `./tmp` persist on the host. Those two containers run as `GAEP_UID:GAEP_GID` (default `1000:1000`) so they can write `./tmp`; on Linux, set both to your own user as shown. `make postgres-smoke` sets them for you.
+The compose file bind-mounts `./tmp` on the host to `/workspace/tmp` inside both `gaep` and `anchor`, so `gaep.db`, `gaep-anchor.jsonl`, and governed local workspaces under `./tmp/governed` persist on the host. GAEP may change only `./tmp/governed`, which keeps the database and the anchor log out of its reach. Those two containers run as `GAEP_UID:GAEP_GID` (default `1000:1000`) so they can write `./tmp`; on Linux, set both to your own user as shown. `make postgres-smoke` sets them for you.
 
 The `postgres` service keeps its bootstrap superuser (`postgres`) separate from GAEP's execution roles. On first start, [scripts/compose/postgres-init.sql](scripts/compose/postgres-init.sql) creates `gaep_proxy`, which runs approved destructive statements, and `gaep_writer`, which runs every other statement, both as ordinary roles. The passwords in `compose.yaml` and that script are local demo values.
 

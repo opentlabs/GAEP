@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from gaep.app.config import DEFAULT_REVIEW_SESSION_SECRET, Settings
+from gaep.app.config import (
+    DEFAULT_REVIEW_SESSION_SECRET,
+    Settings,
+    is_placeholder_secret,
+)
 from gaep.app.errors import ProductionReadinessError
+from gaep.app.utils.env import is_production
 
-PRODUCTION_ENVIRONMENT = "production"
 MIN_PRODUCTION_SECRET_LENGTH = 32
-_PLACEHOLDER_SECRET_MARKERS = ("change-me", "replace-this")
 _STRONG_APPROVAL_AUTH_STRENGTHS = {"sso", "webauthn"}
 _MIN_BREAK_GLASS_APPROVALS = 3
 
@@ -18,8 +21,7 @@ def _validate_production_secret(env_var: str, value: str | None) -> list[str]:
     if value == DEFAULT_REVIEW_SESSION_SECRET:
         return [f"{env_var} must be set to a non-default secret"]
     violations: list[str] = []
-    lowered = value.lower()
-    if any(marker in lowered for marker in _PLACEHOLDER_SECRET_MARKERS):
+    if is_placeholder_secret(value):
         violations.append(
             f"{env_var} must not contain a placeholder value in production"
         )
@@ -38,7 +40,7 @@ def assert_production_ready(settings: Settings) -> None:
     control must be explicitly configured or the service does not boot.
     """
 
-    if settings.environment.strip().lower() != PRODUCTION_ENVIRONMENT:
+    if not is_production(settings.environment):
         return
     violations = collect_production_violations(settings)
     if violations:
@@ -107,6 +109,11 @@ def collect_production_violations(settings: Settings) -> list[str]:
         # that allows everything needs a check here.
         if any(path == path.parent for path in allowlist):
             violations.append(f"{env_var} must not allow the whole disk in production")
+    if settings.postgres_catalog_path and not settings.postgres_proxy_url:
+        violations.append(
+            "GAEP_POSTGRES_PROXY_URL must be set in production when "
+            "GAEP_POSTGRES_CATALOG_PATH is set; without it GAEP runs no SQL"
+        )
     if settings.break_glass_enabled:
         if (
             settings.break_glass_auth_strength.strip().lower()

@@ -17,7 +17,7 @@ from gaep.app.models.simulation import (
 )
 from gaep.app.models.transaction import TransactionEnvelope
 from gaep.app.utils.git import is_git_dir_name
-from gaep.app.utils.paths import allowed_target_path, resolve_path
+from gaep.app.utils.paths import allowed_target_path, refuse_own_file, resolve_path
 
 
 class FilesystemAdapter(Adapter):
@@ -37,7 +37,7 @@ class FilesystemAdapter(Adapter):
         updated_files = 0
         for action in transaction.actions:
             relative_path, content = self._extract_write(action.payload)
-            target_path = self._resolve_target_path(root_path, relative_path)
+            target_path = self._resolve_target_path(transaction, root_path, relative_path)
             existed_before = target_path.exists()
             if existed_before:
                 updated_files += 1
@@ -79,7 +79,7 @@ class FilesystemAdapter(Adapter):
         adapter_results: list[dict[str, object]] = []
         for action in transaction.actions:
             relative_path, content = self._extract_write(action.payload)
-            target_path = self._resolve_target_path(root_path, relative_path)
+            target_path = self._resolve_target_path(transaction, root_path, relative_path)
             existed_before = target_path.exists()
             previous_content = target_path.read_bytes() if existed_before else b""
             target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -117,7 +117,7 @@ class FilesystemAdapter(Adapter):
                     transaction_id=transaction.transaction_id,
                 )
             relative_path = self._normalize_relative_path(raw_path)
-            target_path = self._resolve_target_path(root_path, relative_path)
+            target_path = self._resolve_target_path(transaction, root_path, relative_path)
             existed_before = bool(result.get("existed_before"))
             if existed_before:
                 previous_content_b64 = result.get("previous_content_b64")
@@ -144,7 +144,10 @@ class FilesystemAdapter(Adapter):
         )
 
     def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
-        self._allowed_root_path(transaction)
+        root_path = self._allowed_root_path(transaction)
+        for action in transaction.actions:
+            relative_path, _ = self._extract_write(action.payload)
+            self._resolve_target_path(transaction, root_path, relative_path)
 
     def _allowed_root_path(self, transaction: TransactionEnvelope) -> Path:
         return allowed_target_path(
@@ -197,8 +200,14 @@ class FilesystemAdapter(Adapter):
             raise ValidationError("filesystem paths may not traverse or touch .git")
         return relative_path
 
-    def _resolve_target_path(self, root_path: Path, relative_path: PurePosixPath) -> Path:
+    def _resolve_target_path(
+        self,
+        transaction: TransactionEnvelope,
+        root_path: Path,
+        relative_path: PurePosixPath,
+    ) -> Path:
         target_path = resolve_path(root_path / Path(*relative_path.parts))
         if target_path is None or not target_path.is_relative_to(root_path):
             raise ValidationError("filesystem path escaped the declared root")
+        refuse_own_file(target_path, self.settings, transaction)
         return target_path

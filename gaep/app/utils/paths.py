@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import unicodedata
 from pathlib import Path
 
+import gaep
+from gaep.app.config import Settings
 from gaep.app.errors import ValidationError
 from gaep.app.models.transaction import TransactionEnvelope
 
@@ -64,3 +68,53 @@ def allowed_target_path(
             transaction_id=transaction.transaction_id,
         )
     return paths.pop()
+
+
+def refuse_own_file(
+    path: Path, settings: Settings, transaction: TransactionEnvelope
+) -> None:
+    """Refuse a change to the files that GAEP itself depends on.
+
+    They hold the approvals, the ledger and the evidence that decisions rest on.
+    An agent that could write them could approve its own work.
+    """
+
+    resolved = resolve_path(path)
+    if resolved is None or any(
+        _is_same_or_inside(resolved, own) for own in _own_paths(settings)
+    ):
+        raise ValidationError(
+            "GAEP does not change its own database, ledger, catalog, policy or code",
+            transaction_id=transaction.transaction_id,
+            details={"path": str(path)},
+        )
+
+
+def _own_paths(settings: Settings) -> list[Path]:
+    database = settings.database_path
+    candidates = [
+        database,
+        *(Path(f"{database}{suffix}") for suffix in ("-wal", "-shm", "-journal")),
+        settings.ledger_anchor_path,
+        settings.postgres_catalog_path,
+        settings.backup_evidence_catalog_path,
+        settings.policy_bundle_path,
+        settings.policy_bundle_manifest_path,
+        Path(gaep.__file__).parent,
+    ]
+    resolved = (resolve_path(path) for path in candidates if path is not None)
+    return [path for path in resolved if path is not None]
+
+
+def _is_same_or_inside(path: Path, own: Path) -> bool:
+    # Some disks ignore case and Unicode form, so compare without them.
+    path_parts, own_parts = (
+        [unicodedata.normalize("NFKC", part).casefold() for part in item.parts]
+        for item in (path, own)
+    )
+    if path_parts[: len(own_parts)] == own_parts:
+        return True
+    try:
+        return os.path.samefile(path, own)
+    except OSError:
+        return False

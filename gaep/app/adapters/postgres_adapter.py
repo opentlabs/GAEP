@@ -7,7 +7,7 @@ from typing import Any
 
 from gaep.app.adapters.base import Adapter
 from gaep.app.config import Settings
-from gaep.app.errors import CompensationError, ValidationError
+from gaep.app.errors import CompensationError, ExecutionError, ValidationError
 from gaep.app.models.compensation import CompensationRecord
 from gaep.app.models.execution import ExecutionRecord, ExecutionStatus
 from gaep.app.models.safety import (
@@ -37,10 +37,10 @@ from gaep.app.services.postgres_sql import (
     PostgresStatementClassifier,
     statement_bundle_hash,
 )
+from gaep.app.utils.env import is_production
 from gaep.app.utils.hashing import canonical_json, sha256_hex
 
 
-PRODUCTION_ENVIRONMENTS = {"prod", "production"}
 
 
 class PostgresAdapter(Adapter):
@@ -130,7 +130,7 @@ class PostgresAdapter(Adapter):
             destructive_actions += int(action_destructive)
             availability_risk_actions += int(action_availability_risk)
             production_destructive_actions += int(
-                action_destructive and environment in PRODUCTION_ENVIRONMENTS
+                action_destructive and is_production(environment)
             )
             case_gaps = self._blocking_gaps(
                 destructive=action_destructive,
@@ -249,6 +249,13 @@ class PostgresAdapter(Adapter):
                 current_structural_fingerprint=case.structural_fingerprint,
                 approved_structural_fingerprint=case.structural_fingerprint,
             )
+            reference_mode = result.details.get("execution_mode") == "reference"
+            if reference_mode and is_production(self.settings.environment):
+                raise ExecutionError(
+                    "the postgres proxy ran no SQL: it is not connected to a database",
+                    transaction_id=transaction.transaction_id,
+                    details={"resource_id": case.resource_id},
+                )
             lease.lease_status = LeaseStatus.EXECUTED
             lease.proxy_session_id = result.proxy_session_id
             lease.retryability = Retryability.CANNOT_RETRY
@@ -263,7 +270,12 @@ class PostgresAdapter(Adapter):
                     "approved_statement_bundle_hash": bundle_hash,
                     "executed_statement_hashes": result.executed_statement_hashes,
                     "execution_lease": lease.model_dump(mode="json"),
-                    "note": "reference proxy accepted exact approved statements; no raw credentials exposed to agent",
+                    "note": (
+                        "reference mode: the statements were checked, but no SQL was "
+                        "run, because no database is connected"
+                        if reference_mode
+                        else "the proxy ran exactly the approved statements"
+                    ),
                 }
             )
         return ExecutionRecord(
@@ -366,7 +378,7 @@ class PostgresAdapter(Adapter):
             gaps.append("resource_fingerprint_unknown")
         elif not _is_sha256_hex(structural_fingerprint):
             gaps.append("resource_fingerprint_invalid")
-        if environment in PRODUCTION_ENVIRONMENTS:
+        if is_production(environment):
             if backup_evidence is None:
                 gaps.append("backup_evidence_missing")
             else:

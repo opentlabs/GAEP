@@ -22,6 +22,7 @@ from gaep.app.models.api import TransactionResponse
 from gaep.app.models.auth import AuthenticatedActor
 from gaep.app.models.safety import BypassAlert
 from gaep.app.models.transaction import TransactionStatus
+from gaep.app.utils.env import is_production
 
 router = APIRouter(prefix="/review", tags=["review"])
 REVIEW_SESSION_COOKIE = "gaep_review_session"
@@ -787,7 +788,7 @@ def _urlsafe_b64decode(raw_value: str) -> bytes:
 
 
 def _review_session_secret(request: Request) -> bytes:
-    return request.app.state.settings.review_session_secret.encode("utf-8")
+    return request.app.state.review_session_key
 
 
 def _sign_review_session(request: Request, payload_json: str) -> str:
@@ -870,7 +871,7 @@ def _safe_next_path(raw_next: str | None) -> str:
 def _review_cookie_secure(request: Request) -> bool:
     settings = request.app.state.settings
     return (
-        settings.environment.strip().lower() == "production"
+        is_production(settings.environment)
         or request.url.scheme.lower() == "https"
     )
 

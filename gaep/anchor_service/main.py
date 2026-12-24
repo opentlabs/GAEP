@@ -12,6 +12,7 @@ from gaep import __version__
 from gaep.anchor_service.config import AnchorServiceSettings
 from gaep.app.errors import ProductionReadinessError
 from gaep.app.services.anchor_store import FileAnchorStore, LedgerAnchorRecord
+from gaep.app.utils.env import is_production
 
 LOGGER = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ def create_app(settings: AnchorServiceSettings | None = None) -> FastAPI:
 
     app_settings = settings or AnchorServiceSettings.from_env()
     if (
-        app_settings.environment.strip().lower() == "production"
+        is_production(app_settings.environment)
         and not app_settings.api_token
     ):
         raise ProductionReadinessError(

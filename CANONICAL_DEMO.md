@@ -52,8 +52,8 @@ Start GAEP with remote anchoring enabled:
 
 ```bash
 GAEP_DB_PATH=./tmp/gaep.db \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 GAEP_LEDGER_ANCHOR_URL=http://127.0.0.1:8182/anchor \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```

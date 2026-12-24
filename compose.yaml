@@ -8,8 +8,9 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       GAEP_DB_PATH: /workspace/tmp/gaep.db
-      GAEP_REPO_ALLOWLIST: /workspace/tmp
-      GAEP_FILESYSTEM_ALLOWLIST: /workspace/tmp
+      # Not /workspace/tmp, which holds the database and the anchor log.
+      GAEP_REPO_ALLOWLIST: /workspace/tmp/governed
+      GAEP_FILESYSTEM_ALLOWLIST: /workspace/tmp/governed
       GAEP_LEDGER_ANCHOR_URL: http://anchor:8182/anchor
       GAEP_LEDGER_ANCHOR_TIMEOUT_SECONDS: "5.0"
       GAEP_FAIL_ON_LEDGER_ERROR: "1"

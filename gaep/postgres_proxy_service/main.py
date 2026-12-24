@@ -16,6 +16,7 @@ from gaep.app.services.postgres_proxy import (
     PostgresStatementProxy,
     PsycopgStatementExecutor,
 )
+from gaep.app.utils.env import is_production
 from gaep.postgres_proxy_service.config import PostgresProxyServiceSettings
 
 LOGGER = logging.getLogger(__name__)
@@ -30,12 +31,19 @@ def create_app(settings: PostgresProxyServiceSettings | None = None) -> FastAPI:
             "GAEP_POSTGRES_PROXY_TOKEN must be set when "
             "GAEP_POSTGRES_PROXY_DSN is configured"
         )
+    if not app_settings.postgres_dsn and (
+        app_settings.postgres_writer_dsn or is_production(app_settings.environment)
+    ):
+        raise RuntimeError(
+            "GAEP_POSTGRES_PROXY_DSN must be set in production, or when "
+            "GAEP_POSTGRES_PROXY_WRITER_DSN is: without it the proxy runs no SQL"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if not app_settings.api_token:
             LOGGER.warning(
-                "GAEP PostgreSQL proxy starting in reference mode without "
+                "GAEP PostgreSQL proxy starting in reference mode, which runs no SQL, without "
                 "GAEP_POSTGRES_PROXY_TOKEN; requests will not be authenticated"
             )
         app.state.settings = app_settings

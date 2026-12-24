@@ -1989,3 +1989,43 @@ def test_raising_break_glass_auth_strength_discounts_weaker_approvals(
         )
         assert alice_again.status_code == 200, alice_again.text
         assert alice_again.json()["status"] == "executed"
+
+
+def test_execution_record_says_whether_sql_was_run(settings, tmp_path) -> None:
+    catalog_path, structure = _catalog_path(tmp_path, environment="staging")
+    postgres = replace(settings, postgres_catalog_path=catalog_path)
+    modes = ("reference", "psycopg")
+    with TestClient(create_app(postgres)) as client:
+        adapter = client.app.state.transaction_service.execution_service.adapters[
+            "postgres"
+        ]
+        run = adapter.proxy.execute
+        for environment in ("development", "production"):
+            adapter.settings = replace(postgres, environment=environment)
+            for mode in modes:
+
+                def execute(**kwargs):
+                    result = run(**kwargs)
+                    result.details["execution_mode"] = mode
+                    return result
+
+                adapter.proxy.execute = execute
+                response = client.post(
+                    "/transactions",
+                    json=_postgres_payload(
+                        sql="INSERT INTO public.customers (id) VALUES ('1');",
+                        environment="staging",
+                        structure=structure,
+                        idempotency_key=f"{environment}-{mode}",
+                    ),
+                )
+                if (environment, mode) == ("production", "reference"):
+                    assert "ran no SQL" in response.text
+                    assert client.get("/transactions").json()[0]["status"] == (
+                        "execution_failed"
+                    )
+                    continue
+                body = response.json()
+                assert body["status"] == "executed", response.text
+                note = body["execution_record"]["adapter_results"][0]["note"]
+                assert ("no SQL was run" in note) is (mode == "reference")

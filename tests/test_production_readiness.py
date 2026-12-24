@@ -87,6 +87,18 @@ def test_production_refuses_an_allowlist_that_allows_everything(
     ]
 
 
+def test_production_needs_a_proxy_to_run_sql(settings, tmp_path) -> None:
+    production_settings = replace(
+        _production_ready_settings(settings, tmp_path),
+        postgres_catalog_path=tmp_path / "catalog.json",
+    )
+    violations = collect_production_violations(production_settings)
+    assert len(violations) == 1
+    assert "GAEP_POSTGRES_PROXY_URL must be set" in violations[0]
+    connected = replace(production_settings, postgres_proxy_url="http://proxy:8183")
+    assert collect_production_violations(connected) == []
+
+
 def test_create_app_refuses_misconfigured_production(settings) -> None:
     with pytest.raises(ProductionReadinessError) as exc_info:
         create_app(replace(settings, environment="production"))

@@ -2,8 +2,16 @@
 
 GAEP is configured with environment variables. Outside production the server
 starts with none of them, but it refuses every Git and filesystem change until
-the matching allowlist is set; `GAEP_ENV=production` makes the safety controls mandatory (see
-[Production mode](#production-mode)).
+the matching allowlist is set; `GAEP_ENV=production` makes the safety controls
+mandatory (see [Production mode](#production-mode)).
+
+A switch takes `1`, `true`, `yes` or `on`, or `0`, `false`, `no` or `off`. An
+empty value means that the setting is not set. GAEP refuses to start when a value
+is not valid, or when it would ignore a setting:
+
+- API tokens, a ledger signing secret or a policy bundle path is set, but the
+  switch that uses it is not;
+- a policy URL is set that the chosen policy provider does not use.
 
 Commands run from the root of a clone, as in the README quickstart. If you
 installed with `pip install gaep`, run `uvicorn` and `gaep` from your `PATH`
@@ -16,12 +24,17 @@ instead of `./.venv/bin/uvicorn` and `./.venv/bin/python gaep_cli.py`.
 | `GAEP_DB_PATH` | `gaep.db` | SQLite database for transactions, approvals and the ledger. |
 | `GAEP_REPO_ALLOWLIST` | empty | Colon-separated repositories, or folders that contain them, that the `git` adapter may change. Empty refuses every change. |
 | `GAEP_FILESYSTEM_ALLOWLIST` | empty | Colon-separated folders that the `filesystem` adapter may write in. Empty refuses every write. |
-| `GAEP_PROTECTED_BRANCHES` | `main:master` | Colon-separated branches the `git` adapter refuses to write. |
+| `GAEP_PROTECTED_BRANCHES` | `main:master` | Colon-separated branches the `git` adapter refuses to write, in any letter case. Patterns are not supported. |
 | `GAEP_ALLOW_PROTECTED_BRANCH_WRITES` | `0` | Set to `1` to let the `git` adapter write protected branches. |
 | `GAEP_FAIL_ON_LEDGER_ERROR` | `1` | Refuse to start when ledger verification fails. With `0`, the server starts without verifying the ledger. Production requires `1`. |
 | `GAEP_REVIEW_SESSION_TTL_SECONDS` | `28800` | Lifetime of a review UI session (8 hours). |
 | `GAEP_APP_NAME` | `GAEP` | Name sent to external policy providers in the request context. |
 | `GAEP_PROTOCOL_VERSION` | `gaep/v0.1` | Protocol version sent to external policy providers. Leave the default. |
+
+Keep GAEP's own files outside both allowlists. GAEP refuses to change its
+database, local anchor log, resource and backup catalogs, policy bundle and
+installed code even inside an allowed folder, but it cannot recognize files that
+belong to another service, such as the log of a separate anchor service.
 
 ## Production mode
 
@@ -29,13 +42,14 @@ instead of `./.venv/bin/uvicorn` and `./.venv/bin/python gaep_cli.py`.
 GAEP_ENV=production ./.venv/bin/uvicorn gaep.app.main:app
 ```
 
-With `GAEP_ENV=production`, GAEP refuses to start unless the safety controls
-are actually configured: authentication enabled with real tokens, a signed
+With `GAEP_ENV` set to `production` (or `prod`, `prd` or `live`), GAEP refuses to
+start unless the safety controls are actually configured: authentication enabled with real tokens, a signed
 policy bundle, ledger signing, ledger anchoring, positive proposal/execution
 rate limits, and SSO/WebAuthn-strength production approvals. When break-glass
 is enabled, it also requires SSO/WebAuthn-strength break-glass approvals and a
 quorum of at least three reviewers. An allowlist that names the root of the
-disk (`/`) is refused, because it allows everything. The review session
+disk (`/`) is refused, because it allows everything. A PostgreSQL catalog needs
+`GAEP_POSTGRES_PROXY_URL`, because without a proxy GAEP runs no SQL. The review session
 secret, the policy bundle signing secret and the ledger signing secret must each
 be at least 32 characters, must not be the built-in default, and must not
 contain the placeholder text `change-me` or `replace-this` used in these
@@ -45,13 +59,21 @@ misconfigured deployment fails at startup instead of running without a boundary.
 
 ## Authentication and reviewer roles
 
+Login is off by default, so that you can try GAEP on your own machine. Without
+it, GAEP believes whatever name a request gives, and anyone who can reach the
+server, including an agent, can approve and undo changes. Turn it on before an
+agent uses GAEP. Until then GAEP accepts requests only to an IP address or a
+private name such as `localhost`, and refuses changes that a website sends
+through your browser. If you publish the container's port, publish it on
+`127.0.0.1` only, as [compose.yaml](../compose.yaml) does.
+
 ```bash
 GAEP_AUTH_ENABLED=1 \
 GAEP_API_TOKENS='proposer-token|agent-bot|proposer|api_token;reviewer-token|alice|reviewer|webauthn' \
 GAEP_PRODUCTION_APPROVAL_AUTH_STRENGTH=webauthn \
-GAEP_REVIEW_SESSION_SECRET='replace-this-for-shared-deployments' \
-GAEP_REPO_ALLOWLIST=$(pwd)/tmp \
-GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp \
+GAEP_REVIEW_SESSION_SECRET="$(openssl rand -hex 32)" \
+GAEP_REPO_ALLOWLIST=$(pwd)/tmp/gaep-demo-repo \
+GAEP_FILESYSTEM_ALLOWLIST=$(pwd)/tmp/files \
 ./.venv/bin/uvicorn gaep.app.main:app --reload
 ```
 
@@ -65,6 +87,10 @@ with `GAEP_PRODUCTION_APPROVAL_AUTH_STRENGTH`; break-glass approvals use
 `GAEP_BREAK_GLASS_AUTH_STRENGTH`. Raising either one also discounts unexpired
 approvals already recorded at a weaker strength.
 
+Give an agent the `proposer` role only. Someone with both roles can approve their
+own request, except for a destructive production PostgreSQL action, which needs
+two reviewers who did not submit it.
+
 ```bash
 GAEP_API_TOKEN=proposer-token \
   ./.venv/bin/python gaep_cli.py propose /tmp/gaep-auto.json
@@ -77,6 +103,10 @@ http://127.0.0.1:8000/review/login
 ```
 
 Use a reviewer token there to open the browser-based approval, rejection, and compensation flow. The review UI now uses a signed, time-bounded session cookie plus hidden CSRF tokens on browser POST actions. The session cookie is scoped to `/review`, so the JSON API remains bearer-token oriented.
+
+`GAEP_REVIEW_SESSION_SECRET` signs that cookie. If it is not set, or is one of the
+example values, GAEP uses a random secret, and reviewers sign in again after each
+restart.
 
 ## Policy providers
 
@@ -302,4 +332,4 @@ curl -i http://127.0.0.1:8000/health -H 'X-Request-ID: demo-request-123'
 curl -sS http://127.0.0.1:8000/metrics
 ```
 
-GAEP echoes `X-Request-ID` on every response, records it in ledger events generated during that request, and emits structured request logs under the `gaep.observability` logger.
+GAEP echoes `X-Request-ID` on every response, records it in ledger events generated during that request, and emits structured request logs under the `gaep.observability` logger. `/health`, `/metrics` and the API documentation need no token, even with login on. The metrics are counts and timings.

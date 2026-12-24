@@ -15,6 +15,7 @@ class PostgresProxyServiceSettings:
     postgres_writer_dsn: str | None = None
     allowed_execution_roles: tuple[str, ...] = ("gaep_proxy",)
     api_token: str | None = None
+    environment: str = "development"
 
     @classmethod
     def from_env(cls) -> "PostgresProxyServiceSettings":
@@ -33,6 +34,7 @@ class PostgresProxyServiceSettings:
             ),
             allowed_execution_roles=roles or cls.allowed_execution_roles,
             api_token=_clean_optional_env(os.environ.get("GAEP_POSTGRES_PROXY_TOKEN")),
+            environment=os.environ.get("GAEP_ENV", "development"),
         )
 
 
