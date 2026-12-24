@@ -31,6 +31,7 @@ from gaep.app.utils.git import (
     is_repo_clean,
     run_git,
 )
+from gaep.app.utils.paths import allowed_target_path
 from gaep.app.utils.sandbox import temporary_clone_path
 
 
@@ -177,17 +178,20 @@ class GitAdapter(Adapter):
             },
         )
 
+    def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
+        self._allowed_repo_path(transaction)
+
+    def _allowed_repo_path(self, transaction: TransactionEnvelope) -> Path:
+        return allowed_target_path(
+            transaction,
+            "repo_path",
+            self.settings.repo_allowlist,
+            setting="GAEP_REPO_ALLOWLIST",
+            outside_message="target repository is outside the configured allowlist",
+        )
+
     def _transaction_repo_path(self, transaction: TransactionEnvelope) -> Path:
-        repo_paths = {
-            Path(action.target.get("repo_path", "")).expanduser().resolve()
-            for action in transaction.actions
-        }
-        if len(repo_paths) != 1:
-            raise ValidationError(
-                "git adapter requires all actions in a transaction to target one repo",
-                transaction_id=transaction.transaction_id,
-            )
-        repo_path = next(iter(repo_paths))
+        repo_path = self._allowed_repo_path(transaction)
         if not repo_path.exists():
             raise ValidationError(
                 "target repository path does not exist",
@@ -197,15 +201,6 @@ class GitAdapter(Adapter):
         if not (repo_path / ".git").exists():
             raise ValidationError(
                 "target path is not a git repository",
-                transaction_id=transaction.transaction_id,
-                details={"repo_path": str(repo_path)},
-            )
-        if self.settings.repo_allowlist and not any(
-            self._path_is_within(repo_path, allowed)
-            for allowed in self.settings.repo_allowlist
-        ):
-            raise ValidationError(
-                "target repository is outside the configured allowlist",
                 transaction_id=transaction.transaction_id,
                 details={"repo_path": str(repo_path)},
             )
@@ -353,14 +348,6 @@ class GitAdapter(Adapter):
                 return raw_path[1:-1]
             return parts[0] if parts else raw_path[1:-1]
         return raw_path
-
-    @staticmethod
-    def _path_is_within(path: Path, parent: Path) -> bool:
-        try:
-            path.relative_to(parent)
-            return True
-        except ValueError:
-            return False
 
     def _clone_repo(self, source_repo: Path, clone_path: Path) -> None:
         process = subprocess.run(

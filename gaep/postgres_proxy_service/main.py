@@ -8,6 +8,7 @@ import logging
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from gaep import __version__
 from gaep.app.errors import ExecutionError, status_code_for_error
 from gaep.app.services.postgres_proxy import (
     PostgresProxyExecuteRequest,
@@ -56,7 +57,7 @@ def create_app(settings: PostgresProxyServiceSettings | None = None) -> FastAPI:
         )
         yield
 
-    app = FastAPI(title=app_settings.app_name, version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=app_settings.app_name, version=__version__, lifespan=lifespan)
 
     @app.get("/health")
     def health(request: Request) -> dict[str, str]:

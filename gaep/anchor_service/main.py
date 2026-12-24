@@ -8,6 +8,7 @@ import logging
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 
+from gaep import __version__
 from gaep.anchor_service.config import AnchorServiceSettings
 from gaep.app.errors import ProductionReadinessError
 from gaep.app.services.anchor_store import FileAnchorStore, LedgerAnchorRecord
@@ -43,7 +44,7 @@ def create_app(settings: AnchorServiceSettings | None = None) -> FastAPI:
         app.state.anchor_store = FileAnchorStore(app_settings.log_path)
         yield
 
-    app = FastAPI(title=app_settings.app_name, version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=app_settings.app_name, version=__version__, lifespan=lifespan)
 
     @app.get("/health")
     def health() -> dict[str, str]:

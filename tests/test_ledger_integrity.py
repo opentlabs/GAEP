@@ -15,14 +15,18 @@ from gaep.app.config import Settings
 from gaep.app.errors import LedgerIntegrityError
 from gaep.app.services.anchor_store import LedgerAnchorRecord, build_anchor_record
 from gaep.app.services.transaction_service import TransactionService
-from tests.helpers import build_transaction_payload, unified_diff_for_file
+from tests.helpers import (
+    TEST_ALLOWLIST,
+    build_transaction_payload,
+    unified_diff_for_file,
+)
 
 
 def _signed_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("GAEP_DB_PATH", str(tmp_path / "gaep-signed.db"))
     monkeypatch.setenv("GAEP_LEDGER_SIGNING_ENABLED", "1")
     monkeypatch.setenv("GAEP_LEDGER_SIGNING_SECRET", "ledger-signing-test-secret")
-    return replace(Settings.from_env(), repo_allowlist=())
+    return replace(Settings.from_env(), repo_allowlist=TEST_ALLOWLIST)
 
 
 def _anchored_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
@@ -31,14 +35,14 @@ def _anchored_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Setti
         "GAEP_LEDGER_ANCHOR_PATH",
         str(tmp_path / "ledger-anchor.jsonl"),
     )
-    return replace(Settings.from_env(), repo_allowlist=())
+    return replace(Settings.from_env(), repo_allowlist=TEST_ALLOWLIST)
 
 
 def _remote_anchored_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("GAEP_DB_PATH", str(tmp_path / "gaep-remote-anchored.db"))
     monkeypatch.setenv("GAEP_LEDGER_ANCHOR_URL", "https://anchor.example.test/ledger")
     monkeypatch.setenv("GAEP_LEDGER_ANCHOR_TIMEOUT_SECONDS", "2.5")
-    return replace(Settings.from_env(), repo_allowlist=())
+    return replace(Settings.from_env(), repo_allowlist=TEST_ALLOWLIST)
 
 
 def _remote_anchored_auth_settings(
@@ -48,7 +52,7 @@ def _remote_anchored_auth_settings(
     monkeypatch.setenv("GAEP_LEDGER_ANCHOR_URL", "https://anchor.example.test/ledger")
     monkeypatch.setenv("GAEP_LEDGER_ANCHOR_TIMEOUT_SECONDS", "2.5")
     monkeypatch.setenv("GAEP_LEDGER_ANCHOR_TOKEN", "anchor-service-token")
-    return replace(Settings.from_env(), repo_allowlist=())
+    return replace(Settings.from_env(), repo_allowlist=TEST_ALLOWLIST)
 
 
 def test_legacy_unsigned_ledger_mode_still_verifies(

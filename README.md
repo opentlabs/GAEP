@@ -60,7 +60,7 @@ residual risk. The
 list this and the other known limits.
 
 The current reference server supports four adapters:
-- Git-backed unified diffs
+- Git-backed unified diffs inside allowlisted repositories
 - Governed filesystem writes inside an allowlisted root
 - A proposal-only safety gateway for protected production resources
 - A PostgreSQL-first protected-operation adapter that produces safety cases and
@@ -102,10 +102,10 @@ execution semantics concrete and testable on the four adapters listed above.
 
 ## Release Snapshot
 
-GAEP v0.1.0 is the frozen reference line for governed agent action execution.
+GAEP v0.1 is the frozen reference line for governed agent action execution.
 
 If you want the fastest path to evaluating the project:
-- read the [v0.1.0 release notes](https://github.com/opentlabs/GAEP/blob/main/RELEASE_NOTES_v0.1.0.md)
+- read the [v0.1.0 release notes](https://github.com/opentlabs/GAEP/blob/main/RELEASE_NOTES_v0.1.0.md) and the [changelog](https://github.com/opentlabs/GAEP/blob/main/CHANGELOG.md)
 - run the [canonical demo](https://github.com/opentlabs/GAEP/blob/main/CANONICAL_DEMO.md)
 - verify the release snapshot with `make release-check`
 
@@ -146,7 +146,8 @@ python3 scripts/demo_repo_setup.py --path ./tmp/gaep-demo-repo
 
 ### 3. Start the API server
 
-The allowlist is optional, but using it is the safer default.
+GAEP changes only the repositories and folders that these two allowlists name.
+Without them it refuses every Git and filesystem change.
 
 ```bash
 GAEP_DB_PATH=./tmp/gaep.db \
@@ -434,8 +435,8 @@ write drift to the ledger. Details and residual limits are documented in
 
 ## Configuration
 
-The quickstart needs no configuration. Everything else is set with environment
-variables and documented in [docs/CONFIGURATION.md](https://github.com/opentlabs/GAEP/blob/main/docs/CONFIGURATION.md):
+The quickstart sets only the database path and the two allowlists. Everything
+else is set with environment variables and documented in [docs/CONFIGURATION.md](https://github.com/opentlabs/GAEP/blob/main/docs/CONFIGURATION.md):
 
 - bearer-token authentication with proposer and reviewer roles, and the browser
   review UI;
@@ -529,7 +530,7 @@ Current hardening controls:
 - a PostgreSQL safety adapter with exact-statement proxy binding,
 - explicit approve and reject flows,
 - protected-branch write protection by default,
-- optional repo allowlisting,
+- repository and filesystem allowlists that refuse every change until they are set,
 - diff path safety checks,
 - tamper-evident ledger verification,
 - and a typed OpenAPI contract backed by checked-in JSON Schemas.

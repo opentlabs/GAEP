@@ -99,6 +99,14 @@ def collect_production_violations(settings: Settings) -> list[str]:
         violations.append(
             "GAEP_PRODUCTION_APPROVAL_AUTH_STRENGTH must be sso or webauthn"
         )
+    for env_var, allowlist in (
+        ("GAEP_REPO_ALLOWLIST", settings.repo_allowlist),
+        ("GAEP_FILESYSTEM_ALLOWLIST", settings.filesystem_allowlist),
+    ):
+        # Without an allowlist the adapter refuses every change, so only a list
+        # that allows everything needs a check here.
+        if any(path == path.parent for path in allowlist):
+            violations.append(f"{env_var} must not allow the whole disk in production")
     if settings.break_glass_enabled:
         if (
             settings.break_glass_auth_strength.strip().lower()

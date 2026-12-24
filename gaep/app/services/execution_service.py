@@ -16,6 +16,9 @@ class ExecutionService:
     def __init__(self, adapters: Mapping[str, Adapter]) -> None:
         self.adapters = dict(adapters)
 
+    def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
+        self._adapter_for(transaction).check_target_allowed(transaction)
+
     def execute(self, transaction: TransactionEnvelope) -> ExecutionRecord:
         return self._adapter_for(transaction).execute_transaction(transaction)
 

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import difflib
+import tempfile
 from pathlib import Path
 from typing import Any
+
+# Test repositories and folders are all created below this folder.
+TEST_ALLOWLIST = (Path(tempfile.gettempdir()).resolve(),)
 
 
 def unified_diff_for_file(path: str, before: str, after: str) -> str:

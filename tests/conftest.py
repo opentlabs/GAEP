@@ -11,6 +11,7 @@ from gaep.app.config import Settings
 from gaep.app.main import create_app
 from gaep.app.services.transaction_service import TransactionService
 from scripts.demo_repo_setup import create_demo_repo
+from tests.helpers import TEST_ALLOWLIST
 
 
 @pytest.fixture
@@ -26,7 +27,8 @@ def demo_repo():
 def settings(tmp_path: Path) -> Settings:
     return Settings(
         database_path=tmp_path / "gaep.db",
-        repo_allowlist=(),
+        repo_allowlist=TEST_ALLOWLIST,
+        filesystem_allowlist=TEST_ALLOWLIST,
         protected_branches=("main", "master"),
         app_name="GAEP Test",
         policy_version="gaep-policy-test",

@@ -36,6 +36,8 @@ from urllib.parse import quote
 
 import httpx
 
+from gaep import __version__
+
 try:
     from mcp.server.mcpserver import MCPServer
 except ImportError as error:  # pragma: no cover (depends on optional extra)
@@ -53,7 +55,7 @@ DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 server = MCPServer(
     name="gaep",
     title="GAEP",
-    version="0.1.0",
+    version=__version__,
     instructions=(
         "Propose actions through GAEP instead of executing them directly. "
         "GAEP simulates each proposal, evaluates policy, and either executes it, "

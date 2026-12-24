@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-23
+
+### Security
+- The `git` and `filesystem` adapters refuse every change until `GAEP_REPO_ALLOWLIST` or `GAEP_FILESYSTEM_ALLOWLIST` names what they may change. In 0.1.0 an unset allowlist meant no limit, so a proposal could write anywhere the server's user could.
+- A target outside the allowlist gets the same answer whatever is there. In 0.1.0 the error showed whether the path existed and where a symlink led.
+- `GAEP_ENV=production` refuses to start when an allowlist names the root of the disk.
+
+### Fixed
+- Approving or undoing a transaction checks the allowlist before the status changes. In 0.1.0 an undo refused by a changed allowlist ended in `compensation_failed` and could not be repeated.
+- A malformed target path is refused with a validation error instead of an internal error, and a missing one is refused instead of meaning the server's current folder.
+
+### Upgrading
+- If you use the `git` or `filesystem` adapter, set the matching allowlist before you start 0.1.1, and name the target path in every action. The PostgreSQL adapter does not use these settings.
+
 ## [0.1.0] - 2026-12-23
 
 The initial open-source release, on the frozen `gaep/v0.1` protocol line.

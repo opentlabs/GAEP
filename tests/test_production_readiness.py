@@ -68,6 +68,25 @@ def test_fully_configured_production_settings_pass(settings, tmp_path) -> None:
     assert_production_ready(production_settings)
 
 
+def test_production_refuses_an_allowlist_that_allows_everything(
+    settings, tmp_path
+) -> None:
+    production_settings = _production_ready_settings(settings, tmp_path)
+    unset = replace(production_settings, repo_allowlist=(), filesystem_allowlist=())
+    assert collect_production_violations(unset) == []
+
+    root = Path(tmp_path.anchor)
+    open_settings = replace(
+        production_settings,
+        repo_allowlist=(tmp_path, root),
+        filesystem_allowlist=(root,),
+    )
+    assert collect_production_violations(open_settings) == [
+        "GAEP_REPO_ALLOWLIST must not allow the whole disk in production",
+        "GAEP_FILESYSTEM_ALLOWLIST must not allow the whole disk in production",
+    ]
+
+
 def test_create_app_refuses_misconfigured_production(settings) -> None:
     with pytest.raises(ProductionReadinessError) as exc_info:
         create_app(replace(settings, environment="production"))

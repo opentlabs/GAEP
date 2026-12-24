@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gaep"
-version = "0.1.0"
+version = "0.1.1"
 description = "Governed Action Execution Protocol: simulation-first, policy-gated execution of agent-proposed actions"
 readme = "README.md"
 requires-python = ">=3.10"

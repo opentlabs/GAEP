@@ -1,8 +1,8 @@
 # Configuration reference
 
-GAEP is configured with environment variables. Outside production every
-setting here is optional, so the README quickstart runs with none of them;
-`GAEP_ENV=production` makes the safety controls mandatory (see
+GAEP is configured with environment variables. Outside production the server
+starts with none of them, but it refuses every Git and filesystem change until
+the matching allowlist is set; `GAEP_ENV=production` makes the safety controls mandatory (see
 [Production mode](#production-mode)).
 
 Commands run from the root of a clone, as in the README quickstart. If you
@@ -14,6 +14,8 @@ instead of `./.venv/bin/uvicorn` and `./.venv/bin/python gaep_cli.py`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GAEP_DB_PATH` | `gaep.db` | SQLite database for transactions, approvals and the ledger. |
+| `GAEP_REPO_ALLOWLIST` | empty | Colon-separated repositories, or folders that contain them, that the `git` adapter may change. Empty refuses every change. |
+| `GAEP_FILESYSTEM_ALLOWLIST` | empty | Colon-separated folders that the `filesystem` adapter may write in. Empty refuses every write. |
 | `GAEP_PROTECTED_BRANCHES` | `main:master` | Colon-separated branches the `git` adapter refuses to write. |
 | `GAEP_ALLOW_PROTECTED_BRANCH_WRITES` | `0` | Set to `1` to let the `git` adapter write protected branches. |
 | `GAEP_FAIL_ON_LEDGER_ERROR` | `1` | Refuse to start when ledger verification fails. With `0`, the server starts without verifying the ledger. Production requires `1`. |
@@ -32,7 +34,8 @@ are actually configured: authentication enabled with real tokens, a signed
 policy bundle, ledger signing, ledger anchoring, positive proposal/execution
 rate limits, and SSO/WebAuthn-strength production approvals. When break-glass
 is enabled, it also requires SSO/WebAuthn-strength break-glass approvals and a
-quorum of at least three reviewers. The review session
+quorum of at least three reviewers. An allowlist that names the root of the
+disk (`/`) is refused, because it allows everything. The review session
 secret, the policy bundle signing secret and the ledger signing secret must each
 be at least 32 characters, must not be the built-in default, and must not
 contain the placeholder text `change-me` or `replace-this` used in these

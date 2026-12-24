@@ -17,6 +17,9 @@ class CompensationService:
     def __init__(self, adapters: Mapping[str, Adapter]) -> None:
         self.adapters = dict(adapters)
 
+    def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
+        self._adapter_for(transaction).check_target_allowed(transaction)
+
     def compensate(
         self, transaction: TransactionEnvelope, execution: ExecutionRecord
     ) -> CompensationRecord:

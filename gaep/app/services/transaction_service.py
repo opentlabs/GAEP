@@ -639,6 +639,7 @@ class TransactionService:
         execution = self._load_required_json(
             "execution_records", transaction_id, ExecutionRecord
         )
+        self.compensation_service.check_target_allowed(transaction)
         previous_status = self._transition(transaction, TransactionStatus.COMPENSATING)
         self._update_transaction(transaction, expected_status=previous_status)
         self._append_ledger(
@@ -877,6 +878,7 @@ class TransactionService:
             self._assert_break_glass_quorum_is_current(transaction)
         else:
             self._assert_execution_approval_is_current(transaction)
+        self.execution_service.check_target_allowed(transaction)
         self._assert_self_protection_allows(
             "execution", transaction_id=transaction.transaction_id
         )

@@ -17,6 +17,7 @@ from gaep.app.models.simulation import (
 )
 from gaep.app.models.transaction import TransactionEnvelope
 from gaep.app.utils.git import is_git_dir_name
+from gaep.app.utils.paths import allowed_target_path, resolve_path
 
 
 class FilesystemAdapter(Adapter):
@@ -142,17 +143,20 @@ class FilesystemAdapter(Adapter):
             },
         )
 
+    def check_target_allowed(self, transaction: TransactionEnvelope) -> None:
+        self._allowed_root_path(transaction)
+
+    def _allowed_root_path(self, transaction: TransactionEnvelope) -> Path:
+        return allowed_target_path(
+            transaction,
+            "root_path",
+            self.settings.filesystem_allowlist,
+            setting="GAEP_FILESYSTEM_ALLOWLIST",
+            outside_message="filesystem root is outside the configured allowlist",
+        )
+
     def _transaction_root_path(self, transaction: TransactionEnvelope) -> Path:
-        root_paths = {
-            Path(action.target.get("root_path", "")).expanduser().resolve()
-            for action in transaction.actions
-        }
-        if len(root_paths) != 1:
-            raise ValidationError(
-                "filesystem adapter requires all actions to target one root path",
-                transaction_id=transaction.transaction_id,
-            )
-        root_path = next(iter(root_paths))
+        root_path = self._allowed_root_path(transaction)
         if not root_path.exists():
             raise ValidationError(
                 "filesystem root path does not exist",
@@ -162,15 +166,6 @@ class FilesystemAdapter(Adapter):
         if not root_path.is_dir():
             raise ValidationError(
                 "filesystem root path must be a directory",
-                transaction_id=transaction.transaction_id,
-                details={"root_path": str(root_path)},
-            )
-        if self.settings.filesystem_allowlist and not any(
-            self._path_is_within(root_path, allowed)
-            for allowed in self.settings.filesystem_allowlist
-        ):
-            raise ValidationError(
-                "filesystem root is outside the configured allowlist",
                 transaction_id=transaction.transaction_id,
                 details={"root_path": str(root_path)},
             )
@@ -203,15 +198,7 @@ class FilesystemAdapter(Adapter):
         return relative_path
 
     def _resolve_target_path(self, root_path: Path, relative_path: PurePosixPath) -> Path:
-        target_path = (root_path / Path(*relative_path.parts)).resolve()
-        if not self._path_is_within(target_path, root_path):
+        target_path = resolve_path(root_path / Path(*relative_path.parts))
+        if target_path is None or not target_path.is_relative_to(root_path):
             raise ValidationError("filesystem path escaped the declared root")
         return target_path
-
-    @staticmethod
-    def _path_is_within(path: Path, parent: Path) -> bool:
-        try:
-            path.relative_to(parent)
-            return True
-        except ValueError:
-            return False

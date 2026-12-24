@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, JSONResponse
 from pydantic import ValidationError as PydanticValidationError
 
+from gaep import __version__
 from gaep.app.api.audit import router as audit_router
 from gaep.app.api.review import router as review_router
 from gaep.app.api.transactions import router as transactions_router
@@ -74,7 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except asyncio.CancelledError:
                     pass
 
-    app = FastAPI(title="GAEP", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="GAEP", version=__version__, lifespan=lifespan)
 
     @app.middleware("http")
     async def request_observability_middleware(request: Request, call_next):
