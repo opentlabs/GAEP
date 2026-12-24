@@ -1889,13 +1889,17 @@ def test_concurrent_quorum_approvals_reach_quorum_and_execute_once(
         events = service.ledger.list_entries(transaction_id=transaction_id, limit=200)
         assert [event.event_type for event in events].count("execution_started") == 1
         # Whichever approval is stored second sees both and executes. The
-        # other reviewer either saw only its own approval, or lost the
-        # compare-and-swap to the executing request.
+        # other reviewer either lost the compare-and-swap to the executing
+        # request, or saw only its own approval. In that case it is told the
+        # status at that moment, which can be any step of the execution.
         assert "executed" in outcomes.values(), outcomes
         for outcome in outcomes.values():
-            assert outcome in ("executed", "awaiting_approval") or isinstance(
-                outcome, InvalidStateTransitionError
-            ), outcome
+            assert outcome in (
+                "awaiting_approval",
+                "approved",
+                "executing",
+                "executed",
+            ) or isinstance(outcome, InvalidStateTransitionError), outcome
 
 
 def test_raising_quorum_auth_strength_discounts_weaker_approvals(
