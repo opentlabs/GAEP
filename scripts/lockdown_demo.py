@@ -1,9 +1,9 @@
 """Stand up a throwaway PostgreSQL instance with GAEP lockdown guards installed.
 
 The demo exists so the claim in the README can be checked in about a minute:
-a database role holding every privilege PostgreSQL can grant on a table is
-still refused when it tries to destroy that table, because the guards run
-inside the database rather than in an approval layer in front of it.
+a database role that owns a table and holds every privilege on it is still
+refused when it tries to destroy that table, because the guards run inside the
+database rather than in an approval layer in front of it.
 
 Usage:
     python -m scripts.lockdown_demo            # start and seed
@@ -109,11 +109,12 @@ def _print_instructions() -> None:
     grants = _agent_grants(ADMIN_DSN)
     print(
         f"""
-Ready. The {AGENT_ROLE!r} role holds these privileges on {SCHEMA_NAME}.{TABLE_NAME}:
+Ready. The {AGENT_ROLE!r} role owns {SCHEMA_NAME}.{TABLE_NAME} and holds these privileges on it:
 
     {grants}
 
-Try to destroy the table with that role. Every one of these is refused:
+Without the guards, PostgreSQL would let that role destroy the table. With
+them, both of these are refused:
 
     docker exec {CONTAINER_NAME} psql "{AGENT_DSN.replace('127.0.0.1', 'localhost').replace(str(HOST_PORT), '5432')}" \\
       -v VERBOSITY=terse -c 'DROP TABLE {TABLE_NAME};'
@@ -224,8 +225,12 @@ def _seed(dsn: str) -> None:
                     ('Umbrella', 'sre@umbrella.test')
                 """
             )
-            # The agent role is deliberately over-privileged: the demo shows the
-            # guards holding even when the role can do anything grants allow.
+            # The agent role is deliberately over-privileged. It owns the table
+            # because PostgreSQL itself refuses DROP TABLE from any other
+            # ordinary role, which would prove nothing about the guards.
+            connection.execute(
+                f"ALTER TABLE {SCHEMA_NAME}.{TABLE_NAME} OWNER TO {AGENT_ROLE}"
+            )
             connection.execute(
                 f"GRANT ALL PRIVILEGES ON {SCHEMA_NAME}.{TABLE_NAME} "
                 f"TO {AGENT_ROLE}, {PROXY_ROLE}"

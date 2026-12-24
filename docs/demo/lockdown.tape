@@ -5,8 +5,8 @@
 #
 # Prerequisites (see docs/demo/README.md for the full setup):
 #   - PostgreSQL reachable on 127.0.0.1:55433 with database "app"
-#   - roles app_actor (holds ALL PRIVILEGES) and gaep_proxy
-#   - table public.customers with 4 rows
+#   - roles app_actor and gaep_proxy
+#   - table public.customers with 4 rows, owned by app_actor
 #   - lockdown guards installed via scripts/install_postgres_lockdown.py
 #
 # Render with:  vhs docs/demo/lockdown.tape
@@ -44,13 +44,16 @@ Type `psql $ADMIN -c 'SELECT * FROM customers ORDER BY id;'`
 Enter
 Sleep 2s
 
-Type `# The agent's own database role holds ALL PRIVILEGES on it:`
+Type `# The agent's own database role owns the table and holds every privilege on it:`
 Enter
+Type `psql $ADMIN -tAc "SELECT tableowner FROM pg_tables WHERE tablename='customers'"`
+Enter
+Sleep 1s
 Type `psql $ADMIN -tAc "SELECT string_agg(privilege_type,', ') FROM information_schema.role_table_grants WHERE grantee='app_actor'"`
 Enter
 Sleep 2s
 
-Type `# The agent panics and drops the table. Full privileges. No approval.`
+Type `# The agent panics and drops its own table. No approval.`
 Enter
 Type `psql $AGENT -v VERBOSITY=terse -c 'DROP TABLE customers;'`
 Enter

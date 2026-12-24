@@ -5,11 +5,11 @@
 GAEP is an open protocol and reference implementation for simulation-first,
 policy-gated execution of agent-proposed actions.
 
-![A PostgreSQL role holding every privilege on a table is refused DROP TABLE and an unbounded DELETE; a superuser using replica mode is refused as well; the GAEP proxy role then executes a delete inside a transaction approved with gaep.allow_destructive](https://raw.githubusercontent.com/opentlabs/GAEP/main/docs/demo/lockdown.gif)
+![A PostgreSQL role that owns a table is refused DROP TABLE and an unbounded DELETE on it; a superuser using replica mode is refused as well; the GAEP proxy role then executes a delete inside a transaction approved with gaep.allow_destructive](https://raw.githubusercontent.com/opentlabs/GAEP/main/docs/demo/lockdown.gif)
 
-Every line above is real `psql` output. The agent's database role holds
-`INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on that table
-and is refused anyway. So is a superuser who sets
+Every line above is real `psql` output. The agent's database role owns that
+table and holds every privilege on it, so PostgreSQL alone would let it destroy
+the table. The guards refuse. They also refuse a superuser who sets
 `session_replication_role='replica'`, the standard way to make PostgreSQL skip
 triggers, though a superuser still has other ways past the guards (see below).
 The guards live inside the database, not in an approval workflow in front of
@@ -26,9 +26,9 @@ make lockdown-demo
 make lockdown-demo-down
 ```
 
-That starts a throwaway PostgreSQL instance, grants an application role every
-privilege on a protected table, installs the guards, and prints the commands to
-try to destroy it. Replica mode is blocked because the guards are installed
+That starts a throwaway PostgreSQL instance, makes an application role the owner
+of a protected table, installs the guards, and prints the commands to try to
+destroy it. Replica mode is blocked because the guards are installed
 `ENABLE ALWAYS`. In the first version it was a working bypass, written up in
 [the postmortem](https://github.com/opentlabs/GAEP/blob/main/docs/POSTMORTEM_REPLICA_BYPASS.md).
 
@@ -47,7 +47,7 @@ GAEP enforces the boundary inside the target system rather than at the
 approval layer alone: for PostgreSQL, GAEP installs in-database
 guards (two event triggers plus per-table triggers) so the database itself
 refuses destructive commands unless the session logged in as the GAEP proxy
-role, including from a role that holds every privilege on the table. The proxy
+role, including from the role that owns the table. The proxy
 logs in as that role only for statements it classifies as destructive; it runs
 everything else, including statements that auto-execute, as a writer role the
 guards refuse. A lockdown verifier re-proves that the guards are in place, on

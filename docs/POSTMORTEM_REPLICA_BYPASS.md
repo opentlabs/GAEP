@@ -40,8 +40,7 @@ CREATE TRIGGER gaep_lockdown_dml_guard
 The guards protect each other: disabling the table trigger requires
 `ALTER TABLE`, which the event trigger blocks.
 
-This worked. A role holding every privilege PostgreSQL can grant on the table
-was refused:
+This worked. The guards refuse even the role that owns the table:
 
 ```
 ERROR:  GAEP lockdown blocked DROP TABLE for role app_actor (login role

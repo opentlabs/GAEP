@@ -7,8 +7,8 @@ against a live PostgreSQL 16 instance; nothing is staged or edited.
 The recording shows, in order:
 
 1. a `customers` table with four rows,
-2. that the agent's own database role (`app_actor`) holds `INSERT, SELECT,
-   UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on that table,
+2. that the agent's own database role (`app_actor`) owns that table and holds
+   `INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on it,
 3. `DROP TABLE` from that role being refused,
 4. `DELETE FROM customers` (no `WHERE`) from that role being refused,
 5. a **superuser** setting `session_replication_role='replica'` (the standard
@@ -19,10 +19,14 @@ The recording shows, in order:
    `SET LOCAL gaep.allow_destructive = 'on'` (without that setting, even the
    allowlisted proxy role is refused).
 
-The point of the demo is step 2 combined with step 3: the role has every
-privilege PostgreSQL can grant on the table and is refused anyway, because the
+The point of the demo is step 2 combined with step 3: the role owns the table,
+so PostgreSQL alone would let it drop the table, and it is refused anyway. The
 boundary is enforced inside the database rather than by an approval workflow in
 front of it.
+
+Ownership matters here. PostgreSQL itself refuses `DROP TABLE` from an ordinary
+role that does not own the table, so a demo without it would prove nothing about
+the guards. In your own setup, do not let an agent's role own a protected table.
 
 ## Reproducing it
 
@@ -53,7 +57,16 @@ INSERT INTO public.customers (name, email) VALUES
 GRANT ALL PRIVILEGES ON public.customers TO app_actor, gaep_proxy;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO app_actor, gaep_proxy;
 GRANT USAGE ON SCHEMA public TO app_actor, gaep_proxy;
+ALTER TABLE public.customers OWNER TO app_actor;
 SQL
+```
+
+Before you install the guards, you can check that nothing else stops that role.
+This drops the table and then undoes it:
+
+```bash
+psql postgresql://app_actor:actor@127.0.0.1:55433/app \
+  -c 'BEGIN; DROP TABLE customers; ROLLBACK;'
 ```
 
 Install the guards:
@@ -64,7 +77,7 @@ python -m scripts.install_postgres_lockdown --apply \
   --catalog examples/postgres_catalog.json
 ```
 
-Then try to destroy the table as the over-privileged role:
+Then try to destroy the table as the role that owns it:
 
 ```bash
 psql postgresql://app_actor:actor@127.0.0.1:55433/app \
