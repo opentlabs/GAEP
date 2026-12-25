@@ -64,7 +64,7 @@ Other useful targets:
   [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) in the same pull request.
 - CI must pass. It builds the wheel, installs it into a clean virtualenv, runs
   the test suite on every supported Python version, and runs the live tests
-  against PostgreSQL 16, 17 and 18.
+  against PostgreSQL 16, 17, 18 and 19.
 
 ## Reporting a vulnerability
 

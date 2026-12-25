@@ -443,7 +443,7 @@ setting, `event_triggers`, that turns every event trigger off, and with it two
 of the three guards. Only a superuser or a role granted that setting can change
 it. The verifier reports as critical a database or role where it is off, and any
 role that has been granted it. The guards and the verifier are tested against
-PostgreSQL 16, 17 and 18. `GET /audit/postgres-lockdown`
+PostgreSQL 16, 17, 18 and 19. `GET /audit/postgres-lockdown`
 returns the verification report; set
 `GAEP_POSTGRES_LOCKDOWN_SCAN_INTERVAL_SECONDS` to re-verify on a schedule and
 write drift to the ledger. Details and residual limits are documented in
